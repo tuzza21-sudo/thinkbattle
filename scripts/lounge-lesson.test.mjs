@@ -12,7 +12,7 @@ const relationship = load('../src/lib/relationship/index.ts');
 
 const now = new Date('2026-11-25T03:00:00Z'); // 12:00 in Korea
 const item = (id, extra = {}) => ({ id, expression: `expression ${id}`, meaning: '뜻', level: 'B2', source: 'mine', stage: 0, days: [], free_used: false, next_review_at: null, attempts: 0, created_at: '2026-11-20T00:00:00Z', ...extra });
-const grade = (extra = {}) => ({ target: 'not_used', intent: 'answer', free_used: [], errors: [], better: '', polished: '', keep: '', keep_meaning: '', ...extra });
+const grade = (extra = {}) => ({ target: 'not_used', intent: 'answer', free_used: [], errors: [], better: '', polished: '', keep: '', keep_meaning: '', casual: '', ...extra });
 
 test('the tutors are characters of their own, with the story character\'s face and voice, no relationship and a bilingual voice (2026-11-25)', () => {
   for (const [id, base] of [['teachertutor', 'teacher'], ['interpretertutor', 'interpreter']]) {
@@ -461,4 +461,43 @@ test('a single word in its nuance is said as "이 표현" instead of losing the 
   assert.match(lesson.loungeLessonEnrichInstructions, /단어 하나짜리 표현도 그 단어를 쓰지 말고/);
   // A batch of fifteen came back with every nuance empty until the instruction asked for one on every item.
   assert.match(lesson.loungeLessonEnrichInstructions, /모든 항목에 반드시 쓰고 빈 문자열로 두지 않는다/);
+});
+
+test('차유진 says it as to a close friend: the line on an expression once it is given, and the friend\'s version of the member\'s words in place of the polished one (2026-11-29)', () => {
+  assert.equal(lesson.loungeLessonCasualTutor, 'teachertutor');
+  // The expression's line, read defensively: English said, Korean note; a Korean "say" is none.
+  const base = item('a', { expression: 'I am exhausted', meaning: '너무 피곤하다', situation: '' });
+  const read = lesson.readLoungeLessonEnrich({ items: [
+    { id: 'a', importance: 3, difficulty: 'B1', situation: '', nuance: '피곤함을 담담히 말함', alternatives: [], confusion: '', casual: { say: "Ugh, I'm so wiped out.", note: '친구 사이엔 이게 훨씬 흔함' } },
+    { id: 'b', importance: 2, difficulty: 'B1', situation: '', nuance: '보통 말', alternatives: [], confusion: '', casual: { say: '완전 피곤해', note: '' } },
+  ] }, [base, item('b')]);
+  assert.deepEqual(read[0].casual, { say: "Ugh, I'm so wiped out.", note: '친구 사이엔 이게 훨씬 흔함' });
+  assert.equal(read[1].casual, undefined, 'a line in Korean is none');
+  assert.ok(lesson.loungeLessonEnrichSchema.properties.items.items.required.includes('casual'));
+  // Said by 차유진 only, and only once the expression is given.
+  const withLine = { ...base, nuance: '피곤함', casual: read[0].casual };
+  const asked = lesson.advanceLoungeLesson({ items: [withLine], plan: ['a'], now, said: 'hi', grade: undefined, opening: false });
+  assert.equal(lesson.loungeLessonForPrompt(asked, 'B1', undefined, 'teachertutor').target.with_a_close_friend, undefined, 'nothing of it before it is said');
+  const given = { ...asked, step: 'give' };
+  assert.deepEqual(lesson.loungeLessonForPrompt(given, 'B1', undefined, 'teachertutor').target.with_a_close_friend, read[0].casual);
+  assert.equal(lesson.loungeLessonForPrompt(given, 'B1', undefined, 'interpretertutor').target.with_a_close_friend, undefined, 'not 문정우');
+  assert.match(lesson.loungeLessonRules, /with_a_close_friend/);
+  // The grader is asked for the friend's version only in her room.
+  assert.equal(lesson.loungeLessonGradeInput({ level: 'B1', others: [], asked: '', said: 'I am very tired', tutor: 'teachertutor' }).casual_style, true);
+  assert.equal(lesson.loungeLessonGradeInput({ level: 'B1', others: [], asked: '', said: 'I am very tired', tutor: 'interpretertutor' }).casual_style, false);
+  assert.ok(lesson.loungeLessonGradeSchema.required.includes('casual'));
+  assert.match(lesson.loungeLessonGradeInstructions, /casual_style이 true면 빈 문자열/);
+  assert.equal(lesson.readLoungeLessonGrade({ target: 'not_used', intent: 'answer', casual: "  I'm  beat. " }).casual, "I'm beat.");
+  // Words already right still get the friend's line; one that only repeats them, or a question, gets none.
+  const stiff = lesson.loungeLessonCleanGrade(grade({ better: 'I am very tired.', casual: "I'm so beat today." }), 'I am very tired');
+  assert.equal(stiff.better, ''); assert.equal(stiff.casual, "I'm so beat today.");
+  assert.equal(lesson.loungeLessonCleanGrade(grade({ casual: "I'm beat" }), "I'm beat").casual, '');
+  assert.equal(lesson.loungeLessonCleanGrade(grade({ intent: 'question', casual: 'What does it mean?' }), '이게 무슨 뜻이에요?').casual, '');
+  // The feedback carries it alone too, but not while it would say the expression being asked.
+  assert.deepEqual(lesson.loungeLessonFeedback({ step: 'next', target: item('n') }, grade({ casual: "I'm so beat today." })), { errors: [], better: '', casual: "I'm so beat today." });
+  const asking = item('f', { expression: 'figure out' });
+  assert.equal(lesson.loungeLessonFeedback({ step: 'ask', target: asking }, grade({ casual: 'I gotta figure out why.' })), undefined);
+  // The task card shows it once the expression is given.
+  const state = { kind: 'lesson', day: lesson.loungeLessonDay(now), phase: 'drill', queue: [], done: [], current: { id: 'a', hints: 0, tries: 0, given: true }, kept: 0, turns: 1, order: 1 };
+  assert.deepEqual(lesson.loungeLessonTask(state, [withLine], now).item.casual, read[0].casual);
 });

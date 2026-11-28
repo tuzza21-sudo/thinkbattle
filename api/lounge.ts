@@ -17,7 +17,7 @@ import { flipLoungeNegotiationScenario, editLoungeNegotiationScenario, loungeNeg
 import { advanceLoungeInterview, advanceLoungeNegotiation, isLoungeTrainer, loungeInterviewGradeInput, loungeInterviewGradeInstructions, loungeInterviewGradeSchema, loungeInterviewQuestionsInput, loungeInterviewQuestionsInstructions, loungeInterviewQuestionsSchema, loungeNegotiationGradeInput, loungeNegotiationGradeInstructions, loungeNegotiationGradeSchema, loungeTrainers, loungeTrainingForPrompt, loungeTrainingRules, readLoungeInterviewGrade, readLoungeInterviewQuestions, readLoungeInterviewSetup, readLoungeNegotiationGrade, readLoungeTrainingState, startLoungeInterview, startLoungeNegotiation, type LoungeTrainerId, type LoungeTrainingState } from '../src/lib/loungeTraining';
 import { loungeLessonEnrichInput, loungeLessonEnrichInstructions, loungeLessonEnrichSchema, loungeLessonFeedback, loungeLessonSituationInput, loungeLessonSituationInstructions, loungeLessonSituationSchema, readLoungeLessonEnrich, readLoungeLessonSituation, type LoungeLessonLevel } from '../src/lib/loungeLesson';
 import { readLoungeLessonProfile } from '../src/lib/loungeLesson';
-import { advanceLoungeLesson, applyLoungeLessonVerdict, isLoungeTutor, loungeLessonFocusDone, loungeLessonCleanGrade, loungeLessonDay, loungeLessonForPrompt, loungeLessonGradeInput, loungeLessonGradeInstructions, loungeLessonGradeSchema, loungeLessonKeep, loungeLessonLevel, loungeLessonPackFor, loungeLessonPlanOrder, loungeLessonHintText, loungeLessonMoreText, loungeLessonSkipText, loungeLessonRules, planLoungeLesson, planLoungeLessonMore, readLoungeLessonGrade, readLoungeLessonLevel, readLoungeLessonState, type LoungeLessonItem } from '../src/lib/loungeLesson';
+import { advanceLoungeLesson, applyLoungeLessonVerdict, isLoungeTutor, loungeLessonFocusDone, loungeLessonCasualTutor, loungeLessonCleanGrade, loungeLessonDay, loungeLessonForPrompt, loungeLessonGradeInput, loungeLessonGradeInstructions, loungeLessonGradeSchema, loungeLessonKeep, loungeLessonLevel, loungeLessonPackFor, loungeLessonPlanOrder, loungeLessonHintText, loungeLessonMoreText, loungeLessonSkipText, loungeLessonRules, planLoungeLesson, planLoungeLessonMore, readLoungeLessonGrade, readLoungeLessonLevel, readLoungeLessonState, type LoungeLessonItem } from '../src/lib/loungeLesson';
 import { loungeMessageVoiceEstimate, loungeMessageVoiceLimitSeconds, loungeMessageVoiceMinutes, loungeMessageVoiceText, loungeMp3Seconds, type LoungeMessageVoiceStatus } from '../src/lib/loungeMessageActions';
 
 /** Where the voices of chat messages are kept (migration 20270107000000), under the member's own folder. */
@@ -842,8 +842,11 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
         itemsFor('or=(importance.is.null,nuance.is.null)'),
         fetchTimed(`${url}/rest/v1/lounge_english_profiles?user_id=eq.${encodeURIComponent(user.id)}&select=level`, { headers: serviceHeaders }),
       ]);
+      // With the casual column (migration 20270129000000) an expression without its friend's line is asked again too.
+      const casualResponse = fullResponse.ok ? await itemsFor('or=(importance.is.null,nuance.is.null,casual.is.null)') : undefined;
+      const casualColumn = Boolean(casualResponse?.ok);
       const nuanceColumns = fullResponse.ok;
-      const itemsResponse = nuanceColumns ? fullResponse : await itemsFor('importance=is.null');
+      const itemsResponse = casualResponse?.ok ? casualResponse : nuanceColumns ? fullResponse : await itemsFor('importance=is.null');
       // Before migration 20270118000000 the columns are not there: nothing to fill in.
       if (!itemsResponse.ok) return json({ updated: 0 });
       const items = await readJson<LoungeLessonItem[]>(itemsResponse, 'lounge');
@@ -854,8 +857,16 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
         instructions: loungeLessonEnrichInstructions, input: JSON.stringify(loungeLessonEnrichInput(level, items)),
         text: { format: { type: 'json_schema', name: 'lounge_lesson_enrich', strict: true, schema: loungeLessonEnrichSchema } },
       }), undefined, 60_000), 'openai');
+      const byId = new Map(items.map(item => [item.id, item]));
       const rows = readLoungeLessonEnrich(JSON.parse(modelOutputText(result) ?? '{}'), items)
-        .map(({ nuance, alternatives, confusion, ...rest }) => nuanceColumns ? { ...rest, nuance: nuance ?? '', alternatives: alternatives ?? [], confusion: confusion ?? '' } : rest);
+        .map(({ nuance, alternatives, confusion, casual, ...rest }) => {
+          // Written always once asked (an empty one too), so it is not asked again. One already rated before the friend's
+          // line came keeps what the member has seen and gets only the line.
+          const line = casualColumn ? { casual: casual ?? { say: '', note: '' } } : {};
+          const rated = byId.get(rest.id);
+          if (casualColumn && rated?.importance != null && rated.nuance != null) return { id: rest.id, ...line };
+          return nuanceColumns ? { ...rest, nuance: nuance ?? '', alternatives: alternatives ?? [], confusion: confusion ?? '', ...line } : rest;
+        });
       const saved = await Promise.all(rows.map(({ id, ...fields }) => fetchTimed(`${url}/rest/v1/lounge_english_items?id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(user.id)}`, {
         method: 'PATCH', headers: { ...serviceHeaders, Prefer: 'return=minimal' }, body: JSON.stringify(fields) }).then(response => response.ok, () => false)));
       console.info('[Lounge lesson]', JSON.stringify({ enrich: items.length, saved: saved.filter(Boolean).length }));
@@ -1706,12 +1717,12 @@ ${photoRule}`;
       const graded = performance.now();
       // The task card's buttons send fixed words: what they mean is known, so the grader is not asked (about 2 s a turn).
       const button = lastHuman.trim() === loungeLessonHintText ? 'meaning' as const : lastHuman.trim() === loungeLessonSkipText ? 'skip' as const : moreAsked ? 'chat' as const : undefined;
-      const grade = !opening && lastHuman ? button ? { target: 'not_used' as const, intent: button, free_used: [], errors: [], better: '', polished: '', keep: '', keep_meaning: '' } : await (async () => {
+      const grade = !opening && lastHuman ? button ? { target: 'not_used' as const, intent: button, free_used: [], errors: [], better: '', polished: '', keep: '', keep_meaning: '', casual: '' } : await (async () => {
         try {
           const result = await readJson<ModelResult>(await openai('responses', JSON.stringify({
             model: 'gpt-6-luna', reasoning: { effort: chat ? 'low' : 'none' }, max_output_tokens: chat ? 2000 : 800, store: false, prompt_cache_key: 'lounge-lesson-grade',
             instructions: loungeLessonGradeInstructions,
-            input: JSON.stringify(loungeLessonGradeInput({ level, target, others, asked: askedMessage ? splitLoungeInnerVoice(String(askedMessage.text ?? '')).reply : '', said: lastHuman })),
+            input: JSON.stringify(loungeLessonGradeInput({ level, target, others, asked: askedMessage ? splitLoungeInnerVoice(String(askedMessage.text ?? '')).reply : '', said: lastHuman, tutor: host.id })),
             text: { format: { type: 'json_schema', name: 'lounge_lesson_grade', strict: true, schema: loungeLessonGradeSchema } },
           }), undefined, chat ? 20_000 : 8_000), 'openai');
           return loungeLessonCleanGrade(readLoungeLessonGrade(JSON.parse(modelOutputText(result) ?? '')), lastHuman);
@@ -1729,10 +1740,18 @@ ${photoRule}`;
         .then(response => { if (!response.ok) console.warn('[Lounge lesson] not saved', path.split('?')[0], response.status); }).catch(() => console.warn('[Lounge lesson] not saved', path.split('?')[0]));
       // The correction kept is the one the tutor may say now (the member's feedback card shows it under their words).
       const visible = loungeLessonFeedback(turn, grade);
-      const notes = visible ? { said: lastHuman.slice(0, 600), better: visible.better, polished: visible.polished ?? '', why: visible.errors.map(error => `${error.wrong} → ${error.right}: ${error.why}`).join('\n').slice(0, 400) } : undefined;
-      const attempts: Array<Record<string, unknown>> = turn.verdicts.map(({ item, verdict }) => ({ user_id: user.id, item_id: item.id, room_id: roomId, character_id: host.id, verdict, said: lastHuman.slice(0, 600), ...(notes && item.id === turn.finished?.item.id ? { better: notes.better, polished: notes.polished, why: notes.why } : { better: '', polished: '', why: '' }) }));
+      // 차유진's rooms keep the friend's line too (column casual, migration 20270129000000); other rooms send no such key.
+      const casualRoom = room.host_persona === loungeLessonCasualTutor;
+      const notes = visible ? { said: lastHuman.slice(0, 600), better: visible.better, polished: visible.polished ?? '', why: visible.errors.map(error => `${error.wrong} → ${error.right}: ${error.why}`).join('\n').slice(0, 400), ...(casualRoom ? { casual: visible.casual ?? '' } : {}) } : undefined;
+      const blank = { better: '', polished: '', why: '', ...(casualRoom ? { casual: '' } : {}) };
+      const attempts: Array<Record<string, unknown>> = turn.verdicts.map(({ item, verdict }) => ({ user_id: user.id, item_id: item.id, room_id: roomId, character_id: host.id, verdict, said: lastHuman.slice(0, 600), ...(notes && item.id === turn.finished?.item.id ? { better: notes.better, polished: notes.polished, why: notes.why, ...(casualRoom ? { casual: notes.casual } : {}) } : blank) }));
       // Every row has the same keys (PostgREST inserts an array only so); a correction with no expression finished is a note of its own.
-      if (notes && !attempts.some(attempt => attempt.better)) attempts.push({ user_id: user.id, item_id: null, room_id: roomId, character_id: host.id, verdict: 'note', ...notes });
+      if (notes && !attempts.some(attempt => attempt.better || attempt.casual)) attempts.push({ user_id: user.id, item_id: null, room_id: roomId, character_id: host.id, verdict: 'note', ...notes });
+      // Before the migration the casual column is not there: the rows are saved again without it (the line is lost, the rest kept).
+      const postAttempts = (rows: Array<Record<string, unknown>>) => fetchTimed(`${url}/rest/v1/lounge_english_attempts`, { method: 'POST', headers: { ...serviceHeaders, Prefer: 'return=minimal' }, body: JSON.stringify(rows) });
+      const saveAttempts = () => postAttempts(attempts)
+        .then(response => response.ok || !casualRoom ? response : postAttempts(attempts.map(row => Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'casual')))))
+        .then(response => { if (!response.ok) console.warn('[Lounge lesson] not saved', 'lounge_english_attempts', response.status); }).catch(() => console.warn('[Lounge lesson] not saved', 'lounge_english_attempts'));
       await Promise.all([
         write(`voice_lounge_rooms?id=eq.${encodeURIComponent(roomId)}`, { method: 'PATCH', body: JSON.stringify({ story_state: turn.state }) }),
         ...turn.verdicts.map(({ item, verdict }) => write(`lounge_english_items?id=eq.${encodeURIComponent(item.id)}&user_id=eq.${encodeURIComponent(user.id)}`, { method: 'PATCH',
@@ -1740,7 +1759,7 @@ ${photoRule}`;
             // Said in the lesson (alone or after a hint): no longer marked to learn first. Skipped, missed or said only after
             // the answer was shown, it stays marked (2026-11-27, by the owner). Sent only when marked (migration 20270118000000).
             ...(item.focus && loungeLessonFocusDone(verdict) ? { focus: false } : {}) }) })),
-        ...(attempts.length ? [write('lounge_english_attempts', { method: 'POST', body: JSON.stringify(attempts) })] : []),
+        ...(attempts.length ? [saveAttempts()] : []),
         ...(keep ? [write('lounge_english_items?on_conflict=user_id,expression_key', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
           body: JSON.stringify({ user_id: user.id, expression: keep.expression, meaning: keep.meaning, level: loungeLessonLevel(level).target, source: 'upgrade' }) })] : []),
       ]);

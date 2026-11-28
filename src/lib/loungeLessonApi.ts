@@ -3,7 +3,9 @@ import { loungeLessonLevel, loungeLessonPurposeColumn, parseLoungeLessonWords, r
 import { requestLoungeLessonEnrich, requestLoungeLessonSituation, requestLoungeLessonSituationEdit } from './loungeApi';
 
 /** A correction from a lesson (lounge_english_attempts): what the member said and how it reads better. */
-export type LoungeLessonNote = { id: number; said: string; better: string; polished: string; why: string; verdict: string; created_at: string; item_id: string | null };
+export type LoungeLessonNote = { id: number; said: string; better: string; polished: string; why: string; verdict: string; created_at: string; item_id: string | null;
+  /** As said to a close friend (차유진's lessons, migration 20270129000000; absent before it). */
+  casual?: string };
 /** goalSaved: the member has saved a goal once; a new day's lesson then starts on it without asking again. */
 export type LoungeLessonBook = { items: LoungeLessonItem[]; notes: LoungeLessonNote[]; level: LoungeLessonLevel; profile: LoungeLessonProfile; goalSaved: boolean };
 /** What a lesson made of one thing the member said (rows of lounge_english_attempts with the same words). */
@@ -19,11 +21,30 @@ const failed = (error: { message?: string; code?: string } | null) => {
   throw new Error('잠시 연결이 어려워요. 다시 시도해 주세요.');
 };
 
+const noteColumns = 'id,said,better,polished,why,verdict,created_at,item_id';
+/** A select with the casual column, and without it when it is not there yet (before migration 20270129000000). */
+const missingColumn = (error: { code?: string } | null) => error?.code === '42703' || error?.code === 'PGRST204';
+
+/**
+ * The corrections of past lessons: those with a better sentence, and (차유진's) those with only the friend's line, the
+ * words already right but stiff to a friend. Newest first, at most 200.
+ */
+async function loadNotes() {
+  const [better, casual] = await Promise.all([
+    supabase.from('lounge_english_attempts').select(`${noteColumns},casual`).neq('better', '').order('created_at', { ascending: false }).limit(200),
+    supabase.from('lounge_english_attempts').select(`${noteColumns},casual`).neq('casual', '').order('created_at', { ascending: false }).limit(200),
+  ]);
+  if (missingColumn(better.error)) return supabase.from('lounge_english_attempts').select(noteColumns).neq('better', '').order('created_at', { ascending: false }).limit(200);
+  if (better.error) return better;
+  const byId = new Map([...(better.data ?? []), ...(casual.error ? [] : casual.data ?? [])].map(note => [note.id, note]));
+  return { data: [...byId.values()].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 200), error: null };
+}
+
 /** The member's expressions, the latest corrections and their level (each member sees only their own rows). */
 export async function loadLoungeLessonBook(): Promise<LoungeLessonBook> {
   const [items, notes, profile] = await Promise.all([
     supabase.from('lounge_english_items').select('*').order('created_at', { ascending: false }).limit(400),
-    supabase.from('lounge_english_attempts').select('id,said,better,polished,why,verdict,created_at,item_id').neq('better', '').order('created_at', { ascending: false }).limit(200),
+    loadNotes(),
     supabase.from('lounge_english_profiles').select('*').maybeSingle(),
   ]);
   failed(items.error); failed(notes.error);
@@ -111,10 +132,11 @@ export async function setLoungeLessonFocus(id: string, focus: boolean) {
 
 /** The lesson's judgement of what the member said in this room: newest first, for the feedback under their words. */
 export async function loadLoungeLessonAttempts(roomId: string): Promise<LoungeLessonAttempt[]> {
-  const { data, error } = await supabase.from('lounge_english_attempts').select('id,said,better,polished,why,verdict,created_at,item_id,room_id')
-    .eq('room_id', roomId).order('created_at', { ascending: false }).limit(120);
+  const select = (columns: string) => supabase.from('lounge_english_attempts').select(columns).eq('room_id', roomId).order('created_at', { ascending: false }).limit(120);
+  const first = await select(`${noteColumns},room_id,casual`);
+  const { data, error } = missingColumn(first.error) ? await select(`${noteColumns},room_id`) : first;
   failed(error);
-  return (data ?? []) as LoungeLessonAttempt[];
+  return (data ?? []) as unknown as LoungeLessonAttempt[];
 }
 
 /** Importance, difficulty and a situation for the expressions that have none yet; how many were filled in. */

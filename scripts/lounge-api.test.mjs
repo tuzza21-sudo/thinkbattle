@@ -6093,7 +6093,7 @@ test('an English lesson: the member\'s words are graded first, code moves the ex
       const body = JSON.parse(init.body);
       if (body.text?.format?.name === 'lounge_lesson_grade') {
         graders.push(body);
-        return modelAnswer({ target: 'correct', intent: 'answer', free_used: [], errors: [], better: "I see where you're coming from, but I think we need a bit more time.", polished: "I take your point, but I'd argue we need a little more time.", keep: 'a bit more time', keep_meaning: '조금 더 시간' });
+        return modelAnswer({ target: 'correct', intent: 'answer', free_used: [], errors: [], better: "I see where you're coming from, but I think we need a bit more time.", polished: "I take your point, but I'd argue we need a little more time.", keep: 'a bit more time', keep_meaning: '조금 더 시간', casual: "Yeah, I get it, but we kinda need a bit more time." });
       }
       if (body.text?.format?.name === 'lounge_turn_analysis') { analyzerCalls++; return modelAnswer({}); }
       if (isAfterReply(init)) return modelAnswer({ memory: '지금 장면: 창가 카페에서 수업 중', events: [], record_ops: [], history_merge: { refs: [], text: '' }, scene: { location: '창가 카페', scene_type: '카페', activity: '수업', time_of_day: '오후', season: '', objects: [] }, reaction_type: '받아치기', used_phrases: [], exception_formula_used: false, self_facts: [], self_story_updates: [], shared_experience: '', lingering: '', next_intent: '', room_memory_ops: [] });
@@ -6114,12 +6114,14 @@ test('an English lesson: the member\'s words are graded first, code moves the ex
   const graded = JSON.parse(graders[0].input);
   assert.equal(graded.target.id, 'i-1'); assert.deepEqual(graded.level, { from: 'B1', target: 'B2' });
   assert.match(graded.asked, /마감 연장/); assert.match(graded.said, /coming from/);
+  assert.equal(graded.casual_style, true, "차유진 asks for the friend's version (2026-11-29)");
   const [writer] = writers, input = JSON.parse(writer.input);
   assert.equal(input.lesson.step, 'next');
   assert.equal(input.lesson.finished.how, 'unprompted');
   assert.equal(input.lesson.target.meaning, '생각해 내다');
   assert.equal(JSON.stringify(input.lesson).includes('come up with'), false, 'the next expression is not given to the tutor before the member tries it');
   assert.match(input.lesson.feedback.better, /a bit more time/);
+  assert.match(input.lesson.feedback.casual, /kinda need/);
   assert.match(writer.instructions, /영어 수업: 이 방은 사용자와의 1:1 영어 수업이다/);
   assert.equal(input.relationship, undefined, 'no relationship in a lesson');
   // A practice room's reply gets only what it needs (2026-11-27): no companion life, scene or photo rules, text first.
@@ -6134,6 +6136,7 @@ test('an English lesson: the member\'s words are graded first, code moves the ex
   assert.equal(item[1], 'i-1'); assert.equal(item[2].stage, 3); assert.deepEqual(item[2].days, [day]);
   const [attempt] = writes.find(entry => entry[0] === 'attempts')[1];
   assert.equal(attempt.verdict, 'unprompted'); assert.match(attempt.better, /a bit more time/); assert.match(attempt.polished, /take your point/);
+  assert.match(attempt.casual, /kinda need/, "and keeps the friend's version");
   assert.deepEqual(writes.find(entry => entry[0] === 'keep')[1], { user_id: 'user-1', expression: 'a bit more time', meaning: '조금 더 시간', level: 'B2', source: 'upgrade' });
 });
 

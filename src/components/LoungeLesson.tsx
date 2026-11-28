@@ -6,7 +6,7 @@ import { startLoungeScenario } from '../lib/loungeApi';
 import { setLoungeLessonProfile, addLoungeLessonWords, deleteLoungeLessonItem, enrichLoungeLessonBook, importLoungeLessonWords, loadLoungeLessonAttempts, loadLoungeLessonBook, makeLoungeLessonSituation, setLoungeLessonFocus, setLoungeLessonSituation, type LoungeLessonAttempt, type LoungeLessonBook } from '../lib/loungeLessonApi';
 import { readLoungeLessonFile } from '../lib/loungeLessonFile';
 import { getLoungeCharacter, koreanSubject } from '../lib/loungeCharacters';
-import { loungeLessonPurposes, loungeLessonTopics, loungeLessonConfusionTutor, loungeLessonDifficulties, loungeLessonDayOf, loungeLessonLevelLabel, loungeLessonListOrder, loungeLessonPriority, loungeLessonStudied, loungeLessonStatus, loungeLessonFeedbackLabels, loungeLessonHintText, loungeLessonMore, loungeLessonMoreText, loungeLessonSkipText, loungeLessonImportanceOf, loungeLessonLevels, loungeLessonMaxPurposes, loungeLessonMaxTopics, loungeLessonTask, loungeTutorOf, loungeTutors, type LoungeLessonItem, type LoungeLessonLevel, type LoungeLessonTask } from '../lib/loungeLesson';
+import { loungeLessonPurposes, loungeLessonTopics, loungeLessonConfusionTutor, loungeLessonCasualLabel, loungeLessonCasualTutor, loungeLessonDifficulties, loungeLessonDayOf, loungeLessonLevelLabel, loungeLessonListOrder, loungeLessonPriority, loungeLessonStudied, loungeLessonStatus, loungeLessonFeedbackLabels, loungeLessonHintText, loungeLessonMore, loungeLessonMoreText, loungeLessonSkipText, loungeLessonImportanceOf, loungeLessonLevels, loungeLessonMaxPurposes, loungeLessonMaxTopics, loungeLessonTask, loungeTutorOf, loungeTutors, type LoungeLessonItem, type LoungeLessonLevel, type LoungeLessonTask } from '../lib/loungeLesson';
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : '잠시 연결이 어려워요. 다시 시도해 주세요.';
 const shortDay = (value: string | null | undefined) => value ? new Date(value).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' }) : '';
@@ -43,7 +43,8 @@ export function useLoungeLessonRoom(roomId: string | undefined, enabled: boolean
     if (nextAttempts) setAttempts(nextAttempts);
     // Once a room: expressions the board has not rated yet (the column is there only after the migration), twenty a call
     // until none is left (2026-11-26: a file of 150 words had only twenty rated, one call a room).
-    const unrated = (list: LoungeLessonItem[]) => list.filter(item => ('importance' in item && item.importance == null) || ('nuance' in item && item.nuance == null)).length;
+    // The friend's line (migration 20270129000000) is filled in the same way for the expressions rated before it.
+    const unrated = (list: LoungeLessonItem[]) => list.filter(item => ('importance' in item && item.importance == null) || ('nuance' in item && item.nuance == null) || ('casual' in item && item.casual == null)).length;
     if (nextBook && !enriched.current && unrated(nextBook.items)) {
       enriched.current = true; setEnriching(true);
       try {
@@ -86,8 +87,8 @@ export function LoungeLessonBar({ tutorName, tutorId, roomId, lesson, storyState
       <button type="button" className="lounge-lesson-button" onClick={() => setOpen(true)}><BookOpen size={15} /> 학습 보드</button>
     </div>
     {goalShown && <LoungeLessonGoalCard key={goal} lesson={lesson} tutorId={tutorId} start={!task} send={send} disabled={disabled} onDone={() => setGoal('closed')} />}
-    {task && !folded && !goalShown && <LoungeLessonTaskCard task={task} send={send} disabled={disabled} confusion={tutorId === loungeLessonConfusionTutor} />}
-    {open && <LoungeLessonSheet tutorName={tutorName} roomId={roomId} lesson={lesson} confusion={tutorId === loungeLessonConfusionTutor} onClose={() => setOpen(false)} />}
+    {task && !folded && !goalShown && <LoungeLessonTaskCard task={task} send={send} disabled={disabled} confusion={tutorId === loungeLessonConfusionTutor} casual={tutorId === loungeLessonCasualTutor} />}
+    {open && <LoungeLessonSheet tutorName={tutorName} roomId={roomId} lesson={lesson} confusion={tutorId === loungeLessonConfusionTutor} casual={tutorId === loungeLessonCasualTutor} onClose={() => setOpen(false)} />}
   </div>;
 }
 
@@ -178,17 +179,21 @@ function Badges({ importance, difficulty, extra }: { importance?: number | null;
 }
 
 /** The expression asked now: its situation, importance and difficulty, and only as much of the English as the tutor may say. */
-/** What an expression carries, once it may be seen: its nuance, similar expressions, and (in 문정우's lessons) why Koreans mix it up. */
-function ExpressionNotes({ nuance, alternatives, confusion }: { nuance?: string | null; alternatives?: Array<{ expression: string; note: string }> | null; confusion?: string | null }) {
-  if (!nuance && !alternatives?.length && !confusion) return null;
+/**
+ * What an expression carries, once it may be seen: its nuance, similar expressions, and why Koreans mix it up (in
+ * 문정우's lessons) or how a native says it to a close friend (in 차유진's).
+ */
+function ExpressionNotes({ nuance, alternatives, confusion, casual }: { nuance?: string | null; alternatives?: Array<{ expression: string; note: string }> | null; confusion?: string | null; casual?: { say: string; note: string } | null }) {
+  if (!nuance && !alternatives?.length && !confusion && !casual?.say) return null;
   return <div className="lounge-lesson-notes-box">
     {nuance && <p><span>뉘앙스</span>{nuance}</p>}
     {alternatives && alternatives.length > 0 && <p><span>비슷한 표현</span>{alternatives.map((alt, index) => <span key={alt.expression} className="lounge-lesson-alt">{index ? ' · ' : ''}<b lang="en">{alt.expression}</b>{alt.note && <small> ({alt.note})</small>}</span>)}</p>}
     {confusion && <p className="lounge-lesson-confusion"><span>한국인이 헷갈리는 이유</span>{confusion}</p>}
+    {casual?.say && <p className="lounge-lesson-casual"><span>{loungeLessonCasualLabel}</span><b lang="en">{casual.say}</b>{casual.note && <small> {casual.note}</small>}</p>}
   </div>;
 }
 
-function LoungeLessonTaskCard({ task, send, disabled, confusion }: { task: LoungeLessonTask; send?: (text: string) => Promise<void>; disabled?: boolean; confusion?: boolean }) {
+function LoungeLessonTaskCard({ task, send, disabled, confusion, casual }: { task: LoungeLessonTask; send?: (text: string) => Promise<void>; disabled?: boolean; confusion?: boolean; casual?: boolean }) {
   if (task.phase === 'warmup') return <div className="lounge-lesson-task quiet"><p>가볍게 영어로 인사부터 해요. 그다음 오늘의 표현을 하나씩 물어볼게요.</p></div>;
   if (task.phase !== 'drill' || !('item' in task) || !task.item) return <div className="lounge-lesson-task quiet">
     <p>오늘 연습할 표현을 다 했어요. 이제 자유롭게 영어로 이야기하면서, 배운 표현을 먼저 써 보세요.</p>
@@ -204,7 +209,7 @@ function LoungeLessonTaskCard({ task, send, disabled, confusion }: { task: Loung
     {item.situation && <p className="lounge-lesson-scene"><span>상황</span>{item.situation}</p>}
     {item.meaning && <p className="lounge-lesson-meaning"><span>뜻</span>{item.meaning}</p>}
     {'expression' in item && item.expression ? <p className="lounge-lesson-reveal"><span>표현</span><b lang="en">{item.expression}</b>{task.retell ? ' · 새 상황에서 한 번 더' : ' · 이 표현으로 내 문장을 말해 보세요'}</p> : null}
-    {'expression' in item && item.expression && <ExpressionNotes nuance={item.nuance} alternatives={item.alternatives} confusion={confusion ? item.confusion : null} />}
+    {'expression' in item && item.expression && <ExpressionNotes nuance={item.nuance} alternatives={item.alternatives} confusion={confusion ? item.confusion : null} casual={casual ? item.casual : null} />}
     {'expression' in item && item.expression ? null
       : 'first' in item && item.first ? <p className="lounge-lesson-reveal"><span>힌트</span><b lang="en">{item.first} …</b> 로 시작해요</p>
       : <p className="lounge-lesson-reveal muted">영어 표현은 직접 떠올려서 말해 보세요{task.hints ? ` · 힌트 ${task.hints}번 받음` : ''}</p>}
@@ -227,7 +232,7 @@ export function LoungeLessonFeedback({ text, attempts, level }: { text: string; 
   const lessonWords = said === loungeLessonHintText || said === loungeLessonSkipText || said === loungeLessonMoreText;
   const mine = attempts.filter(attempt => { const words = plain(attempt.said); return words === said || (said.length > 20 && (words.startsWith(said) || said.startsWith(words))); });
   if (!mine.length) return null;
-  const note = lessonWords ? undefined : mine.find(attempt => attempt.better || attempt.why);
+  const note = lessonWords ? undefined : mine.find(attempt => attempt.better || attempt.why || attempt.casual);
   const verdicts = [...new Set(mine.map(attempt => attempt.verdict).filter(verdict => verdictText[verdict]))];
   const labels = loungeLessonFeedbackLabels(level);
   const errors = (note?.why ?? '').split('\n').map(line => line.match(/^(.*?) → (.*?): (.*)$/)).filter((match): match is RegExpMatchArray => Boolean(match));
@@ -236,6 +241,7 @@ export function LoungeLessonFeedback({ text, attempts, level }: { text: string; 
     {verdicts.length > 0 && <div className="lounge-lesson-verdicts">{verdicts.map(verdict => <span key={verdict} className={`lounge-lesson-verdict ${verdict}`}>{verdictText[verdict]}</span>)}</div>}
     {note?.better && <div className="lounge-lesson-better"><span>{labels.better}</span><b lang="en">{note.better}</b></div>}
     {note?.polished && (more || !errors.length) && <div className="lounge-lesson-polished"><span>{labels.polished}</span><b lang="en">{note.polished}</b></div>}
+    {note?.casual && <div className="lounge-lesson-casual-line"><span>{loungeLessonCasualLabel}</span><b lang="en">{note.casual}</b></div>}
     {errors.length > 0 && (more ? <ul className="lounge-lesson-errors">{errors.map(([, wrong, right, why], index) => <li key={index}><s lang="en">{wrong}</s> → <b lang="en">{right}</b><small>{why}</small></li>)}</ul>
       : <button type="button" className="lounge-lesson-more" onClick={() => setMore(true)}>고친 이유{note?.polished ? ' · 더 세련된 표현' : ''} 보기</button>)}
   </div>;
@@ -255,7 +261,7 @@ const groupings: Array<[GroupBy, string]> = [['day', '날짜별'], ['priority', 
  * (marked ones are asked first, with each one's importance, difficulty and stage), and the feedback of past lessons.
  * The stages move only when the member says the expression in a lesson; they are not edited here.
  */
-export function LoungeLessonSheet({ tutorName, roomId, lesson, confusion, onClose }: { tutorName: string; roomId: string; lesson: LoungeLessonRoom; confusion?: boolean; onClose: () => void }) {
+export function LoungeLessonSheet({ tutorName, roomId, lesson, confusion, casual, onClose }: { tutorName: string; roomId: string; lesson: LoungeLessonRoom; confusion?: boolean; casual?: boolean; onClose: () => void }) {
   const book = lesson.book;
   const [tab, setTab] = useState<Tab>(() => book?.items.length ? 'list' : 'input');
   const [filter, setFilter] = useState<Filter>('all');
@@ -342,7 +348,7 @@ export function LoungeLessonSheet({ tutorName, roomId, lesson, confusion, onClos
         </div>
       </form>
         : item.situation && <small className="lounge-lesson-where">상황: {item.situation}</small>}
-      <ExpressionNotes nuance={item.nuance} alternatives={item.alternatives} confusion={confusion ? item.confusion : null} />
+      <ExpressionNotes nuance={item.nuance} alternatives={item.alternatives} confusion={confusion ? item.confusion : null} casual={casual ? item.casual : null} />
       <Badges importance={item.importance} difficulty={item.difficulty} extra={(status => <span className={`lounge-lesson-badge lounge-lesson-status ${status.id}`}>{status.id !== 'new' && <Check size={11} />} {status.label}</span>)(loungeLessonStatus(item))} />
       <span className="lounge-memory-kind">{sourceLabel[item.source] ?? item.source}{item.next_review_at && item.stage > 0 && item.stage < 5 ? ` · 다음 확인 ${shortDay(item.next_review_at)}` : ''}</span>
     </div>
@@ -416,7 +422,7 @@ export function LoungeLessonSheet({ tutorName, roomId, lesson, confusion, onClos
             : <p className="lounge-memory-empty">{items.length ? '이 보기에 맞는 표현이 없어요.' : `아직 표현이 없어요. '1 학습할 것 넣기'에서 넣거나, 그냥 수업을 시작하면 ${koreanSubject(tutorName)} 레벨에 맞는 표현을 골라 와요.`}</p>}
         </div>}
         {tab === 'notes' && <div className="lounge-memory-panel">
-          <p className="lounge-memory-note">수업에서 내가 한 말을 목표 레벨로 고친 문장이에요. 다시 써 볼 만한 표현은 학습 목록에도 넣어 두었어요.</p>
+          <p className="lounge-memory-note">수업에서 내가 한 말을 목표 레벨로 고친 문장이에요. 다시 써 볼 만한 표현은 학습 목록에도 넣어 두었어요.{casual ? ' 친한 친구한테 하는 말투로 바꾼 문장도 함께 적어요.' : ''}</p>
           {book.notes.length ? <div className="lounge-lesson-days">{noteDays.map(([day, list], index) => {
             const open = openNotes[day] ?? index === 0;
             return <section key={day || 'none'} className={`lounge-lesson-day${open ? ' open' : ''}`}>
@@ -426,8 +432,9 @@ export function LoungeLessonSheet({ tutorName, roomId, lesson, confusion, onClos
               </button>
               {open && <ul className="lounge-memory-list lounge-lesson-notes">{list.map(note => <li key={note.id}><div>
                 <small className="lounge-lesson-said" lang="en">{note.said}</small>
-                <p lang="en"><span className="lounge-lesson-badge level">{labels.better}</span> {note.better}</p>
+                {note.better && <p lang="en"><span className="lounge-lesson-badge level">{labels.better}</span> {note.better}</p>}
                 {note.polished && <small lang="en">{labels.polished}: {note.polished}</small>}
+                {note.casual && <p lang="en"><span className="lounge-lesson-badge casual">{loungeLessonCasualLabel}</span> {note.casual}</p>}
                 {note.why && <small className="lounge-lesson-why">{note.why}</small>}
                 <time>{new Date(note.created_at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' })}</time>
               </div></li>)}</ul>}

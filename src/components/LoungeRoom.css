@@ -1344,6 +1344,11 @@
 .lounge-lesson-alt b { color:#ffe3a3; font-weight:600; }
 .lounge-lesson-alt small { opacity:.75; }
 .lounge-lesson-confusion > span:first-child { color:#ffb38a !important; }
+/* 차유진: how a native says it to a close friend (2026-11-29). */
+.lounge-lesson-casual > span:first-child, .lounge-lesson-feedback > .lounge-lesson-casual-line > span { color:#ffa8c8 !important; }
+.lounge-lesson-casual > b, .lounge-lesson-casual-line > b { color:#ffd6e6; font-weight:600; }
+.lounge-lesson-casual small { opacity:.75; }
+.lounge-lesson-badge.casual { border-color:#ffa8c866; color:#ffd6e6; }
 .lounge-lesson-list .lounge-lesson-notes-box { margin:2px 0; }
 
 /* 실전 훈련 (2026-11-26): the training's status, result and setup. */
