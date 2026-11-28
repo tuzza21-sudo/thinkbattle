@@ -83,7 +83,7 @@ test('a day\'s lesson takes the member\'s new expressions by priority, the tutor
   const pack = lesson.loungeLessonPackFor('B1', items, 3);
   assert.equal(pack.length, 3);
   assert.ok(pack.every(entry => entry.level === 'B2' && entry.id !== 'b2-it-depends'));
-  assert.ok(lesson.loungeLessonPackFor('B2', [], 50).every(entry => entry.level === 'C1'));
+  assert.ok(lesson.loungeLessonPackFor('B2', [], 50, 'teachertutor').every(entry => entry.level === 'C1'));
   assert.ok(lesson.loungeLessonPack.filter(entry => entry.level === 'B2').length >= 30);
   assert.equal(new Set(lesson.loungeLessonPack.map(entry => entry.id)).size, lesson.loungeLessonPack.length);
   for (const entry of lesson.loungeLessonPack) {
@@ -372,7 +372,14 @@ test('the session goal: three levels, the member purpose and topics, and each tu
   // 2026-11-28: a B1 goal takes the B1 words first, then the B2 list; B2 and C1 start with their five words.
   assert.deepEqual(lesson.loungeLessonPackFor('A2', [], 7).map(entry => entry.level), ['B1', 'B1', 'B1', 'B1', 'B1', 'B2', 'B2']);
   assert.deepEqual(lesson.loungeLessonPackFor('B1', [], 5).map(entry => entry.expression), ['reluctant', 'feasible', 'overwhelmed', 'reliable', 'prioritize']);
-  assert.deepEqual(lesson.loungeLessonPackFor('B2', [], 5).map(entry => entry.expression), ['nuanced', 'scrutinize', 'inadvertently', 'compelling', 'mitigate']);
+  assert.deepEqual(lesson.loungeLessonPackFor('B2', [], 5, 'interpretertutor').map(entry => entry.expression), ['nuanced', 'scrutinize', 'inadvertently', 'compelling', 'mitigate']);
+  // 2026-11-29: C1 by tutor. 문정우 keeps the meeting words; 차유진 takes what natives say among friends, never his formal ones.
+  const yujin = lesson.loungeLessonPackFor('B2', [], 100, 'teachertutor'), jeongwoo = lesson.loungeLessonPackFor('B2', [], 100, 'interpretertutor');
+  assert.deepEqual(yujin.slice(0, 5).map(entry => entry.expression), ['procrastinate', 'hectic', 'petty', 'spontaneous', 'overrated']);
+  for (const formal of ['mitigate', 'scrutinize', 'With all due respect, …', "I'll take that on board."]) assert.ok(!yujin.some(entry => entry.expression === formal), formal);
+  assert.ok(!jeongwoo.some(entry => entry.tutor === 'teachertutor') && yujin.some(entry => entry.id === 'c1-grain-of-salt') && jeongwoo.some(entry => entry.id === 'c1-grain-of-salt'), 'the shared ones by both');
+  assert.equal(jeongwoo.length, 27, '문정우 keeps the whole list he had'); assert.ok(yujin.length >= 30);
+  assert.match(lesson.loungeLessonGradeInstructions, /better도 더 어려운 단어나 격식 표현으로 바꾸지 않는다/);
   for (const level of ['B1', 'B2', 'C1']) assert.ok(lesson.loungeLessonPack.filter(entry => entry.level === level && !/\s/.test(entry.expression)).length >= 5, `${level} has five single words`);
   assert.deepEqual(lesson.readLoungeLessonProfile({ level: 'A2', purpose: '  업무·회의 ', topics: ['여행', '여행', ' K-pop ', 3] }), { level: 'A2', purpose: '업무·회의', purposes: ['업무·회의'], topics: ['여행', 'K-pop'] });
   assert.deepEqual(lesson.readLoungeLessonProfile(undefined), { level: 'B1', purpose: '', purposes: [], topics: [] });
