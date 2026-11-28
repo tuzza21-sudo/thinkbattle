@@ -276,16 +276,18 @@ export function applyLoungeLessonVerdict(item: LoungeLessonItem, verdict: Lounge
 
 // ── The tutors' own expressions (B1 → B2, then B2 → C1) ─────────────────────────────────────────────────────────────
 
-export type LoungeLessonPackEntry = { id: string; level: 'B1' | 'B2' | 'C1'; expression: string; meaning: string; situation: string };
-const pack = (level: 'B1' | 'B2' | 'C1', rows: ReadonlyArray<readonly [string, string, string, string]>): LoungeLessonPackEntry[] =>
-  rows.map(([id, expression, meaning, situation]) => ({ id: `${level.toLowerCase()}-${id}`, level, expression, meaning, situation }));
+/** tutor: taught only by that tutor (absent: by both). */
+export type LoungeLessonPackEntry = { id: string; level: 'B1' | 'B2' | 'C1'; expression: string; meaning: string; situation: string; tutor?: LoungeTutorId };
+const pack = (level: 'B1' | 'B2' | 'C1', rows: ReadonlyArray<readonly [string, string, string, string, LoungeTutorId?]>): LoungeLessonPackEntry[] =>
+  rows.map(([id, expression, meaning, situation, tutor]) => ({ id: `${level.toLowerCase()}-${id}`, level, expression, meaning, situation, ...(tutor ? { tutor } : {}) }));
+const formal = 'interpretertutor' as const, everyday = 'teachertutor' as const;
 /**
  * Written for this lesson (not copied from a published list): what a learner at B1 needs to give opinions and reasons,
  * disagree politely, hedge and link ideas, and at B2 to do it with nuance. Each has a situation that calls for it
  * without naming it.
  */
 export const loungeLessonPack: readonly LoungeLessonPackEntry[] = [
-  // Single words (2026-11-28, by the owner: five a level, B1 to C1, shared by both tutors), each with a situation that calls for
+  // Single words (2026-11-28, by the owner: five a level, B1 to C1, shared by both tutors; at C1 each tutor has their own five), each with a situation that calls for
   // it; they come first in their level's list. B1 had no list before: a B1 goal takes these, then the B2 list.
   ...pack('B1', [
     ['afford', 'afford', '(…할) 여유가 있다', '친구가 새 차를 사라고 권한다. 지금은 살 여유가 없다고 말하고 싶다.'],
@@ -333,32 +335,55 @@ export const loungeLessonPack: readonly LoungeLessonPackEntry[] = [
     ['look-into', 'look into', '(문제를) 알아보다, 검토하다', '고객이 결제 오류를 알려 왔다. 바로 알아보겠다고 답하고 싶다.'],
     ['keep-up-with', 'keep up with', '(속도·변화를) 따라가다', '요즘 AI 기술이 너무 빨리 바뀐다. 따라가기 벅차다고 말하고 싶다.'],
   ]),
+  // C1 by tutor (2026-11-29, by the owner): many C1 words are for meetings and writing and sound stiff between friends, so
+  // those are 문정우's alone (formal settings are his), and 차유진 (everyday talk) has her own C1 list of what natives say
+  // among friends, five single words first. The rest are said by both. The member's own expressions are never changed.
   ...pack('C1', [
-    ['nuanced', 'nuanced', '미묘한 차이를 살린, 섬세한', '동료의 보고서가 장단점을 한쪽으로 치우치지 않고 섬세하게 다뤘다고 칭찬하고 싶다.'],
-    ['scrutinize', 'scrutinize', '면밀히 검토하다', '거래처가 계약서에 바로 서명해 달라고 한다. 서명 전에 조항을 꼼꼼히 살펴보겠다고 말하고 싶다.'],
-    ['inadvertently', 'inadvertently', '무심코, 의도치 않게', '회의 초대 메일에 외부 사람을 실수로 넣었다. 의도한 게 아니었다고 사과하고 싶다.'],
-    ['compelling', 'compelling', '설득력 있는, 강렬한', '경쟁사 제안과 비교해 우리 제안의 근거가 더 설득력 있다고 말하고 싶다.'],
-    ['mitigate', 'mitigate', '(위험·피해를) 완화하다, 줄이다', '출시가 늦어질 위험이 있다. 그 위험을 줄일 방법을 회의에서 제안하고 싶다.'],
-    ['broadly-on-board', "I'm broadly on board, though I'd question …", '대체로 동의하지만 …은 다시 생각해 보고 싶어요', '새 마케팅 전략에 대부분 찬성하지만, 예산 배분 한 가지는 의문이 든다고 말하고 싶다.'],
+    ['nuanced', 'nuanced', '미묘한 차이를 살린, 섬세한', '동료의 보고서가 장단점을 한쪽으로 치우치지 않고 섬세하게 다뤘다고 칭찬하고 싶다.', formal],
+    ['scrutinize', 'scrutinize', '면밀히 검토하다', '거래처가 계약서에 바로 서명해 달라고 한다. 서명 전에 조항을 꼼꼼히 살펴보겠다고 말하고 싶다.', formal],
+    ['inadvertently', 'inadvertently', '무심코, 의도치 않게', '회의 초대 메일에 외부 사람을 실수로 넣었다. 의도한 게 아니었다고 사과하고 싶다.', formal],
+    ['compelling', 'compelling', '설득력 있는, 강렬한', '경쟁사 제안과 비교해 우리 제안의 근거가 더 설득력 있다고 말하고 싶다.', formal],
+    ['mitigate', 'mitigate', '(위험·피해를) 완화하다, 줄이다', '출시가 늦어질 위험이 있다. 그 위험을 줄일 방법을 회의에서 제안하고 싶다.', formal],
+    ['procrastinate', 'procrastinate', '(해야 할 일을) 자꾸 미루다', '시험이 다음 주인데 공부는 안 하고 계속 딴짓만 하고 있다. 할 일을 자꾸 미루는 버릇을 친구에게 털어놓고 싶다.', everyday],
+    ['hectic', 'hectic', '정신없이 바쁜', '친구가 이번 주 어땠냐고 묻는다. 야근에 이사 준비까지 겹쳐서 정신없이 바빴다고 말하고 싶다.', everyday],
+    ['petty', 'petty', '(사소한 일에) 속 좁은, 쪼잔한', '친구가 내 생일을 잊어서 서운하다. 이런 걸로 삐지는 게 속 좁아 보인다는 건 알지만 그래도 서운하다고 말하고 싶다.', everyday],
+    ['spontaneous', 'spontaneous', '즉흥적인', '친구가 여행 일정을 시간 단위로 짜자고 한다. 나는 계획 없이 그때그때 정하는 여행이 더 좋다고 말하고 싶다.', everyday],
+    ['overrated', 'overrated', '(실제보다) 과대평가된', '다들 극찬하던 유명 맛집에 가 봤는데 기대만큼은 아니었다. 친구에게 너무 띄워진 곳 같다고 말하고 싶다.', everyday],
+    ['been-meaning-to', "I've been meaning to …", '안 그래도 …하려고 했어', '오랜만에 친구한테서 연락이 왔다. 안 그래도 나도 먼저 연락하려고 계속 마음먹고 있었다고 말하고 싶다.', everyday],
+    ['slipped-my-mind', 'It (completely) slipped my mind.', '깜빡했어', '친구가 부탁한 책을 오늘 가져오기로 했는데 완전히 잊어버렸다. 미안하다며 깜빡했다고 말하고 싶다.', everyday],
+    ['torn-between', "I'm torn between … and …", '…랑 … 사이에서 고민돼', '주말에 친구 결혼식에 갈지, 오래 기다린 공연을 볼지 정하지 못하고 있다. 둘 사이에서 마음이 갈린다고 말하고 싶다.', everyday],
+    ['bit-of-a-stretch', "That's a bit of a stretch.", '그건 좀 억지야, 좀 과장이야', '친구가 내가 답장을 한 번 늦게 했다고 자기를 싫어하는 거냐고 묻는다. 그렇게까지 생각하는 건 좀 무리라고 말하고 싶다.', everyday],
+    ['play-it-by-ear', "Let's play it by ear.", '그때 봐서 정하자', '친구가 토요일에 뭐 할지 지금 다 정하자고 한다. 날씨를 보고 그날 상황 봐서 정하자고 말하고 싶다.', everyday],
+    ['rain-check', 'Can I take a rain check?', '다음에 해도 될까?', '친구가 오늘 저녁 한잔하자고 한다. 오늘은 너무 피곤해서 다음으로 미루자고 부드럽게 거절하고 싶다.', everyday],
+    ['growing-on-me', "It's growing on me.", '점점 좋아지고 있어', '처음엔 별로였던 새 동네가 살다 보니 점점 마음에 든다고 친구에게 말하고 싶다.', everyday],
+    ['could-use', 'I could really use …', '…가 정말 필요해, …가 간절해', '한 달 내내 하루도 못 쉬었다. 친구에게 휴가가 정말 간절하다고 말하고 싶다.', everyday],
+    ['out-of-the-blue', 'out of the blue', '난데없이, 갑자기', '몇 년 연락이 없던 전 동료가 갑자기 연락을 해 왔다는 이야기를 친구에게 하고 싶다.', everyday],
+    ['hit-it-off', 'hit it off (with …)', '(처음 만난 사람과) 금방 잘 통하다', '친구가 소개해 준 사람과 처음 만났는데 대화가 너무 잘 통했다고 말하고 싶다.', everyday],
+    ['cut-some-slack', 'cut … some slack', '…를 좀 봐주다', '친구가 요즘 실수가 잦은 동생에게 화를 낸다. 동생이 요즘 힘든 일이 있으니 좀 봐주라고 말하고 싶다.', everyday],
+    ['not-end-of-world', "It's not the end of the world.", '세상 끝난 거 아니야, 큰일 아니야', '친구가 면접에서 떨어져 크게 낙담했다. 그걸로 다 끝난 게 아니라고 위로하고 싶다.', everyday],
+    ['sleep-on-it', 'Let me sleep on it.', '하룻밤 생각해 볼게', '친구가 같이 작은 가게를 해 보자고 제안한다. 바로 답하지 않고 하룻밤 생각해 보겠다고 말하고 싶다.', everyday],
+    ['on-my-plate', 'I have a lot on my plate.', '할 일이 산더미야', '친구가 동호회 총무를 맡아 달라고 한다. 요즘 일도 이사도 겹쳐서 여유가 없다고 거절하고 싶다.', everyday],
+    ['cold-feet', 'get cold feet', '(막상 하려니) 겁이 나다', '혼자 해외여행을 가려고 표까지 샀는데, 출발이 다가오니 갑자기 겁이 나서 망설여진다고 말하고 싶다.', everyday],
+    ['broadly-on-board', "I'm broadly on board, though I'd question …", '대체로 동의하지만 …은 다시 생각해 보고 싶어요', '새 마케팅 전략에 대부분 찬성하지만, 예산 배분 한 가지는 의문이 든다고 말하고 싶다.', formal],
     ['not-to-say', "That's not to say …", '그렇다고 …라는 건 아니에요', '재택근무의 단점을 말했는데, 그렇다고 사무실 출근이 무조건 낫다는 뜻은 아니라고 덧붙이고 싶다.'],
     ['by-and-large', 'By and large, …', '대체로, 전반적으로', '이번 분기 결과를 요약해 달라는 요청을 받았다. 몇 가지 문제는 있었지만 전반적으로 성공적이었다고 말하고 싶다.'],
-    ['remains-to-be-seen', 'It remains to be seen whether …', '…일지는 두고 봐야 해요', '새 정책이 발표됐다. 실제로 효과가 있을지는 두고 봐야 한다고 말하고 싶다.'],
-    ['inclined-to', "I'd be inclined to …", '저라면 …하는 쪽이에요', '두 후보 중 누구를 뽑을지 의견을 묻는다. 경험이 많은 쪽으로 마음이 기운다고 부드럽게 말하고 싶다.'],
+    ['remains-to-be-seen', 'It remains to be seen whether …', '…일지는 두고 봐야 해요', '새 정책이 발표됐다. 실제로 효과가 있을지는 두고 봐야 한다고 말하고 싶다.', formal],
+    ['inclined-to', "I'd be inclined to …", '저라면 …하는 쪽이에요', '두 후보 중 누구를 뽑을지 의견을 묻는다. 경험이 많은 쪽으로 마음이 기운다고 부드럽게 말하고 싶다.', formal],
     ['devils-advocate', "Just to play devil's advocate, …", '일부러 반대 입장에서 말해 보자면', '모두가 새 계획에 찬성한다. 일부러 반대 입장에서 위험 요소를 짚어 보고 싶다.'],
-    ['due-respect', 'With all due respect, …', '외람되지만, 말씀은 존중하지만', '임원이 비현실적인 일정을 제안했다. 예의를 지키면서 분명히 반대하고 싶다.'],
+    ['due-respect', 'With all due respect, …', '외람되지만, 말씀은 존중하지만', '임원이 비현실적인 일정을 제안했다. 예의를 지키면서 분명히 반대하고 싶다.', formal],
     ['lot-to-be-said', "There's a lot to be said for …", '…에는 장점이 많아요', '다들 최신 기술만 이야기한다. 단순하고 검증된 방식에도 장점이 많다고 말하고 싶다.'],
     ['boils-down', 'It (all) boils down to …', '결국 …의 문제예요', '팀이 왜 자주 마감을 못 맞추는지 분석했다. 결국 우선순위 문제라고 정리하고 싶다.'],
     ['come-to-terms', 'come to terms with', '(받아들이기 힘든 일을) 받아들이다', '오랫동안 준비한 프로젝트가 취소됐다. 아직 그 사실을 받아들이는 중이라고 말하고 싶다.'],
-    ['same-page', 'make sure we are on the same page', '서로 같은 이해인지 확인하다', '회의를 끝내기 전에, 각자 맡은 일을 똑같이 이해했는지 확인하고 싶다.'],
+    ['same-page', 'make sure we are on the same page', '서로 같은 이해인지 확인하다', '회의를 끝내기 전에, 각자 맡은 일을 똑같이 이해했는지 확인하고 싶다.', formal],
     ['double-edged', 'a double-edged sword', '양날의 검', 'SNS 마케팅이 빠르게 알릴 수 있지만 비난도 빨리 퍼진다는 점을 한마디로 말하고 싶다.'],
     ['grain-of-salt', 'take … with a grain of salt', '…을 곧이곧대로 믿지 않다', '친구가 인터넷 리뷰만 보고 식당을 고른다. 리뷰는 걸러서 들으라고 말하고 싶다.'],
     ['in-hindsight', 'In hindsight, …', '돌이켜 보면', '작년에 이직을 미뤘던 결정을 돌아보며, 지금 생각하면 더 빨리 움직였어야 했다고 말하고 싶다.'],
     ['having-said-that', 'Having said that, …', '그렇긴 하지만', '새 상사의 꼼꼼함을 칭찬한 뒤, 그렇긴 해도 가끔 결정이 너무 느리다고 덧붙이고 싶다.'],
     ['cant-help', "I can't help but feel (that) …", '…라는 느낌을 지울 수 없어요', '회의에서 모두가 웃으며 동의했지만, 누군가 불만을 숨기고 있다는 느낌이 든다고 말하고 싶다.'],
     ['not-so-much', "It's not so much … as …", '…라기보다는 …에 가까워요', '내가 일을 그만두려는 이유를 설명하고 싶다. 연봉 때문이라기보다는 성장할 기회 때문이다.'],
-    ['strike-balance', 'strike a balance between … and …', '…와 … 사이에서 균형을 잡다', '일과 육아를 동시에 하는 동료에게 그 둘의 균형을 어떻게 잡는지 묻고 싶다.'],
-    ['at-odds', 'be at odds with', '…와 상충하다, 어긋나다', '새 규정이 회사가 내세우는 유연한 근무 문화와 맞지 않는다고 지적하고 싶다.'],
-    ['take-on-board', "I'll take that on board.", '그 의견 참고할게요', '동료가 내 발표에 대해 건설적인 피드백을 줬다. 고맙게 받아들이고 반영하겠다고 말하고 싶다.'],
+    ['strike-balance', 'strike a balance between … and …', '…와 … 사이에서 균형을 잡다', '일과 육아를 동시에 하는 동료에게 그 둘의 균형을 어떻게 잡는지 묻고 싶다.', formal],
+    ['at-odds', 'be at odds with', '…와 상충하다, 어긋나다', '새 규정이 회사가 내세우는 유연한 근무 문화와 맞지 않는다고 지적하고 싶다.', formal],
+    ['take-on-board', "I'll take that on board.", '그 의견 참고할게요', '동료가 내 발표에 대해 건설적인 피드백을 줬다. 고맙게 받아들이고 반영하겠다고 말하고 싶다.', formal],
     ['weigh-up', 'weigh up the pros and cons', '장단점을 따져 보다', '해외 지사 발령 제안을 받았다. 바로 답하지 않고 장단점을 따져 보겠다고 말하고 싶다.'],
     ['get-ball-rolling', 'get the ball rolling', '일을 시작하다, 물꼬를 트다', '회의가 시작됐는데 아무도 먼저 말하지 않는다. 내가 먼저 시작해 보겠다고 말하고 싶다.'],
   ]),
@@ -440,13 +465,13 @@ export function planLoungeLessonMore(items: readonly LoungeLessonItem[], stateVa
   if (!size) return { queue: [] as string[], reviews: [] as string[], pack: 0 };
   return planLoungeLesson(items.filter(item => !taken.has(item.id)), now, size, loungeLessonMore.reviews);
 }
-/** The tutor's expressions of the member's level the member does not have yet, in order. */
-export const loungeLessonPackFor = (level: LoungeLessonLevel, items: readonly LoungeLessonItem[], count: number) => {
+/** The tutor's expressions of the member's level the member does not have yet, in order (the tutor's own and the shared ones). */
+export const loungeLessonPackFor = (level: LoungeLessonLevel, items: readonly LoungeLessonItem[], count: number, tutor?: string) => {
   const have = new Set(items.map(item => item.pack_id).filter(Boolean));
   // A B1 goal takes the B1 words first, then the B2 list (2026-11-28: there was no B1 list before).
   const target = loungeLessonLevel(level).target;
   const levels = target === 'C1' ? ['C1'] : target === 'B1' ? ['B1', 'B2'] : ['B2'];
-  return levels.flatMap(at => loungeLessonPack.filter(entry => entry.level === at && !have.has(entry.id))).slice(0, count);
+  return levels.flatMap(at => loungeLessonPack.filter(entry => entry.level === at && !have.has(entry.id) && (!entry.tutor || entry.tutor === tutor))).slice(0, count);
 };
 
 // ── Reading the member's words (the grader) ─────────────────────────────────────────────────────────────────────────
@@ -481,6 +506,7 @@ errors: said의 영어에서 뜻을 해치거나 B2 학습자가 반드시 고�
 intent가 answer나 korean이 아니면(힌트 요청, 수업에 대한 질문, 넘어가기 등) 학습자가 영어로 표현하려 한 말이 아니므로 errors, better, polished, keep, keep_meaning, casual을 모두 비운다.
 better: said의 영어 문장 전체를 학습자가 하려던 말 그대로, level.target 수준의 자연스러운 영어 한두 문장으로 다시 쓴다. 실제로 더 정확하거나 자연스러워질 때만 쓴다. 이미 자연스럽거나, 같은 수준의 다른 말로 바꾸기만 하는 것이면 빈 문자열. target이 있고 학습자가 그 표현을 쓰지 않았으면 better, polished, casual에 target 표현을 넣지 않는다(학습자가 스스로 떠올려야 한다). 학습자가 한국어로만 말했으면 그 뜻을 level.target 수준의 영어로 쓴다. 짧은 대답(yes, okay, 인사)이면 빈 문자열.
 polished: better를 한 단계 더 세련되게(level.target이 B1이면 B2, B2면 C1, C1이면 원어민 비즈니스 수준) 한 문장으로 쓴다. better가 비었으면 빈 문자열. casual_style이 true면 빈 문자열.
+casual_style이 true면(일상 대화 수업) better도 더 어려운 단어나 격식 표현으로 바꾸지 않는다: level.target 수준의 원어민이 실제 말로 하는 자연스러운 구어로 고치고, 회의·글에서 쓰는 말(furthermore, regarding, I would argue, utilize 같은)은 쓰지 않는다.
 casual: casual_style이 true일 때만 쓰고, 아니면 빈 문자열. 학습자가 하려던 말 그대로를 원어민이 친한 친구에게 실제로 하는 캐주얼한 영어 한두 문장으로 쓴다: 축약(I'm, gonna, kinda), 친구 사이에서 흔한 구어 표현과 구동사, 가벼운 감탄·맞장구(Honestly, Oh man, No way). 교과서식이거나 딱딱한 말(I am very tired, I have a plan to)을 친구 말투로 바꾸는 것이 목적이라 문법이 맞아도 쓴다. 욕설·비속어·인터넷 줄임말(lol, u)은 쓰지 않는다. said가 이미 친구에게 하는 자연스러운 말투면 빈 문자열. better가 비었어도 쓸 수 있다.
 keep: better, polished, casual에서 학습자가 said에서 쓰지 않은, 다음에 다시 써 볼 만한 2~6단어 표현 하나(예: "I'm not entirely sure", "get my work done"). level.target 학습자에게 쓸모 있는 기능 표현(의견·동의와 반대·추측·완곡한 말·연결어·구동사·자주 붙어 다니는 단어 조합)만 고른다. 학습자 문장에서 떼어 낸 평범한 조각("I still think we need", "next month")이나 흔한 단어 하나, target 자체는 아니다. 없으면 빈 문자열. keep_meaning은 그 표현의 한국어 뜻(20자 이내), keep이 비면 빈 문자열.`;
 

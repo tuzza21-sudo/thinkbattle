@@ -1692,7 +1692,7 @@ ${photoRule}`;
       // The plan's ids in order: the planned ones, then the tutor's own added for what is missing, then the reviews.
       const fill = async (planned: ReturnType<typeof planLoungeLesson>, into: string[]) => {
         into.push(...planned.queue.filter(id => !planned.reviews.includes(id)));
-        const added = loungeLessonPackFor(level, items, planned.pack);
+        const added = loungeLessonPackFor(level, items, planned.pack, room.host_persona);
         if (added.length) {
           const response = await fetchTimed(`${url}/rest/v1/lounge_english_items?on_conflict=user_id,expression_key`, { method: 'POST', headers: { ...serviceHeaders, Prefer: 'resolution=ignore-duplicates,return=representation' },
             body: JSON.stringify(added.map(entry => ({ user_id: user.id, expression: entry.expression, meaning: entry.meaning, level: entry.level, source: 'tutor', pack_id: entry.id }))) }).catch(() => undefined);
