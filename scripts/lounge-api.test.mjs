@@ -2135,7 +2135,7 @@ const storyLayer = (t, { episodes = false } = {}) => {
 
 // Any house character: companion length rules are unified (sheet 분량 when present, else the short default).
 const plainLengthHost = 'guide';
-const chatTurn = async ({ voiceOn, replyText, innerVoice, photo, anonymous = false, host = 'ina', messages = [], extra = {}, withRelationship = false, roomExtra = {} }) => {
+const chatTurn = async ({ voiceOn, replyText, innerVoice, innerAfter, photo, anonymous = false, host = 'ina', messages = [], extra = {}, withRelationship = false, roomExtra = {} }) => {
   const spoken = [];
   let input, instructions, schema, events, after, summary;
   await run(async (url, init) => {
@@ -2147,7 +2147,7 @@ const chatTurn = async ({ voiceOn, replyText, innerVoice, photo, anonymous = fal
     if (withRelationship && ['voice_lounge_relationships?', 'voice_lounge_memories?', 'voice_lounge_companion_state?', 'lounge_member_personas?'].some(table => url.includes(table))) return result([]);
     if (withRelationship && url.includes('save_voice_lounge_relationship')) return result(1);
     if (url.endsWith('/responses') && isAfterReply(init)) { after = JSON.parse(init.body); return modelAnswer({ memory: '영화 이야기를 했다.', ...(photo ?? {}) }); }
-    if (url.endsWith('/responses')) { const body = JSON.parse(init.body); ({ instructions } = body); schema = body.text.format.schema; input = JSON.parse(body.input); return modelAnswer({ text: replyText, ...(innerVoice === undefined ? {} : { inner_voice: innerVoice }) }); }
+    if (url.endsWith('/responses')) { const body = JSON.parse(init.body); ({ instructions } = body); schema = body.text.format.schema; input = JSON.parse(body.input); return modelAnswer({ text: replyText, ...(innerVoice === undefined ? {} : { inner_voice: innerVoice }), ...(innerAfter === undefined ? {} : { inner_after: innerAfter }) }); }
     if (url.includes('finish_voice_lounge_reply')) return result(true);
     if (url.includes('save_voice_lounge_room_memory')) { summary = JSON.parse(init.body); return result(true); }
     if (url.endsWith('/audio/speech')) { spoken.push(JSON.parse(init.body).input); return new Response(new ReadableStream({ start(controller) { controller.enqueue(new Uint8Array(4_800)); controller.close(); } })); }
@@ -2311,7 +2311,7 @@ test('a room set to Gemini sends the same instructions and JSON shape there; if 
 test('a chat reply can come with a photo: the scene goes to the browser after the reply is saved', async () => {
   const asked = await chatTurn({ voiceOn: false, replyText: '*휴대폰을 들어 한 장 찍는다* 자, 지금 여기.', photo: { photo_subject: 'character', photo: '작업실 창가에서 야경을 등지고 찍은 셀카', photo_asked: true } });
   // The reply shows the photo being sent; the call after it writes the scene from that.
-  assert.deepEqual(asked.schema.required, ['character_life', 'text', 'inner_voice']);
+  assert.deepEqual(asked.schema.required, ['character_life', 'text', 'inner_voice', 'inner_after']);
   assert.equal(asked.input.photos, true);
   assert.match(asked.instructions, /사진은 채팅에서 photos=true일 때만 보낼 수 있다/);
   assert.deepEqual(asked.after.text.format.schema.required.slice(-3), ['photo_subject', 'photo', 'photo_asked']);
@@ -2539,13 +2539,15 @@ test('a chat reply is what is said with a few bracketed actions and an inner voi
   // The actual request keeps identity, consent and JSON while leaving expression to the character.
   assert.ok(instructions.includes(messengerLib.loungeCompanionRules({ innerVoice: 'on' })));
   assert.ok(instructions.includes(charactersLib.loungeOneToOneCharacterRules));
-  assert.doesNotMatch(instructions, /40~280자|한 턴에 할 말은 하나|turn\.avoid|inner_voice_rest|많아야 3개/);
+  assert.doesNotMatch(instructions, /40~280자|한 턴에 할 말은 하나|turn\.avoid|많아야 3개/);
+  assert.match(instructions, /inner_after: 속마음이 보일 자리다/);
+  assert.match(instructions, /속마음은 착하지 않다/);
   assert.match(instructions, /사용자의 행동·대사·감정·선택·동의를 대신 쓰지 않는다/);
   assert.match(instructions, /명시적인 거절은 존중/);
   assert.match(instructions, /자기 이야기는 질문받았을 때만 하는 것이 아니다/);
   assert.match(instructions, /---cache-breakpoint---/);
   assert.match((await chatTurn({ voiceOn: false, replyText: '좋아요.', host: plainLengthHost })).instructions, /말의 길이.*캐릭터의 호흡에 맡긴다/);
-  assert.deepEqual(schema.required, ['character_life', 'text', 'inner_voice']);
+  assert.deepEqual(schema.required, ['character_life', 'text', 'inner_voice', 'inner_after']);
   // The inner voice is saved after the reply, on a line of its own, and the call after it reads it as its own field.
   assert.equal(events[0].text, '*잔을 내려놓는다*\n그래서, 결론은 내일이에요.\n\n[속마음]\n결론 같은 건 아무래도 좋은데.');
   assert.deepEqual(JSON.parse(after.input).recent.at(-1), { kind: 'host', nickname: '윤서연', text: '*잔을 내려놓는다*\n그래서, 결론은 내일이에요.', inner_voice: '결론 같은 건 아무래도 좋은데.' });
@@ -2656,6 +2658,66 @@ test('the real message renderer uses italics without brackets during typing and 
   const thought = renderToStaticMarkup(React.createElement(view.LoungeMessageText, { text: '좋아요.\n\n[속마음]\n조금 기대된다.', host: true }));
   assert.match(thought, /lounge-inner-voice/);
   assert.match(thought, /<b>속마음<\/b>/);
+});
+
+test('the inner voice shows right after the line it gives away, and is still saved after the reply', () => {
+  const require = createRequire(import.meta.url);
+  const view = {};
+  const code = ts.transpileModule(readFileSync(new URL('../src/components/LoungeChatComposer.tsx', import.meta.url), 'utf8'), { fileName: 'LoungeChatComposer.tsx', compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+  new Function('exports', 'require', code)(view, name => name === '../lib/lounge' ? lounge : require(name));
+  const React = require('react'), { renderToStaticMarkup } = require('react-dom/server');
+  const reply = '*잔을 내려놓는다*\n괜찮아요, 천천히 해요.\n*창밖을 본다*\n그럼 내일 봐요.';
+  // The quoted line, else the first spoken line; never inside an action; at the very end it is no place.
+  const at = lounge.loungeInnerVoiceAt(reply, '괜찮아요, 천천히 해요.');
+  assert.equal(reply.slice(0, at), '*잔을 내려놓는다*\n괜찮아요, 천천히 해요.');
+  assert.equal(lounge.loungeInnerVoiceAt(reply, '없는 문장'), at, 'a quote not found falls back to the first spoken line');
+  assert.equal(lounge.loungeInnerVoiceAt(reply, '괜찮아요,'), at, 'a partial quote goes on to the end of its sentence');
+  assert.equal(lounge.loungeInnerVoiceAt(reply, '잔을 내려놓는다'), reply.indexOf('*', 1) + 1, 'never inside an action');
+  assert.equal(lounge.loungeInnerVoiceAt(reply, '그럼 내일 봐요.'), at, 'never left at the end when an earlier line can carry it');
+  assert.equal(lounge.loungeInnerVoiceAt('*웃는다* 좋아요. 근데 내일은 안 돼요.', '좋아요.'), '*웃는다* 좋아요.'.length, 'a line that goes on is cut at the sentence');
+  assert.equal(lounge.loungeInnerVoiceAt('*웃는다* 좋아요. 근데 내일은 안 돼요.', '근데 내일은 안 돼요.'), '*웃는다* 좋아요.'.length, 'one line: after its first sentence');
+  assert.equal(lounge.loungeInnerVoiceAt('*웃는다*\n좋아요.', '좋아요.'), undefined, 'a single spoken sentence: below it, as before');
+  const saved = lounge.joinLoungeInnerVoice(reply, '천천히는 무슨. 지금 당장 붙잡고 싶은데.', 3000, at);
+  assert.equal(saved, `${reply}\n\n[속마음:${at}]\n천천히는 무슨. 지금 당장 붙잡고 싶은데.`);
+  assert.deepEqual(lounge.splitLoungeInnerVoice(saved), { reply, inner: '천천히는 무슨. 지금 당장 붙잡고 싶은데.', at });
+  // What is said is read as before: the voice never reads the thought or its mark.
+  assert.equal(lounge.loungeSpokenText(saved), '괜찮아요, 천천히 해요. 그럼 내일 봐요.');
+  // A place past a clipped reply is dropped: the thought shows below.
+  assert.doesNotMatch(lounge.joinLoungeInnerVoice('좋아요. '.repeat(40), '생각', 60, 150), /\[속마음:/);
+  const html = renderToStaticMarkup(React.createElement(view.LoungeMessageText, { text: saved, host: true }));
+  assert.ok(html.indexOf('lounge-inner-voice') > html.indexOf('천천히 해요.') && html.indexOf('lounge-inner-voice') < html.indexOf('그럼 내일 봐요.'), html);
+  assert.match(html, /lounge-inner-voice-inside/);
+  assert.doesNotMatch(renderToStaticMarkup(React.createElement(view.LoungeMessageText, { text: saved, host: true, innerVoice: false })), /lounge-inner-voice|속마음/);
+  // An older reply keeps its thought below.
+  assert.match(renderToStaticMarkup(React.createElement(view.LoungeMessageText, { text: '좋아요.\n\n[속마음]\n들켰나.', host: true })), /좋아요\.<\/span><span class="lounge-inner-voice">/);
+});
+
+test('the inner voice is paced by code: never two replies running, an ordinary turn waits three or four, a turn that matters only one', () => {
+  const due = (last, turn, matters) => messengerLib.loungeInnerVoiceDue({ last_inner_turn: last }, turn, matters);
+  assert.equal(due(undefined, 1), true, 'the first turn of a room may have one');
+  assert.equal(due(10, 11, true), false, 'never two replies running, even when it matters');
+  assert.equal(due(10, 12, true), true);
+  assert.equal(due(10, 12), false);
+  assert.equal(due(10, 13), false, 'an odd turn waits four');
+  assert.equal(due(10, 14), true);
+  assert.equal(due(11, 14), true, 'an even turn waits three');
+  assert.equal(due(10, 10), true, 'the same turn written again keeps its chance');
+  assert.equal(messengerLib.loungeInnerVoiceMatters(undefined), false, 'a turn the analyzer did not read is an ordinary one');
+  assert.equal(messengerLib.loungeInnerVoiceMatters({ is_emotional_moment: true, intimacy_proposal: 'none' }), true);
+  assert.equal(messengerLib.loungeInnerVoiceMatters(undefined, { event: { id: 'rain' } }), true);
+});
+
+test('a resting turn is told so and its thought is dropped; a due turn places it after the line it names', async () => {
+  const turn = await chatTurn({ voiceOn: false, replyText: '*잔을 내려놓는다*\n괜찮아요.\n그럼 내일 봐요.', innerVoice: '괜찮긴.', innerAfter: '괜찮아요.' });
+  // No stored state: the turn is due, and the thought follows the line it named.
+  assert.equal(turn.events.find(event => event.type === 'host').text, `*잔을 내려놓는다*\n괜찮아요.\n그럼 내일 봐요.\n\n[속마음:${'*잔을 내려놓는다*\n괜찮아요.'.length}]\n괜찮긴.`);
+  const state = messengerLib.nextLoungeCompanionState({ state: messengerLib.normalizeLoungeCompanionState(null, 'r'), decision: { progress: 'stay' }, turn: 10, reply: '좋아요.', inner: '들켰나.' });
+  const conditions = at => messengerLib.loungeTurnConditions({ state, turn: at, decision: { progress: 'stay' }, innerVoice: 'on', innerDue: messengerLib.loungeInnerVoiceDue(state, at) });
+  assert.equal(conditions(11).inner_voice_rest, true);
+  assert.equal(conditions(14).inner_voice_rest, undefined);
+  assert.match(conditions(14).inner_voice_now, /이기적인 진심/, 'its turn is told in the turn itself');
+  assert.equal(conditions(11).inner_voice_now, undefined);
+  assert.equal(messengerLib.loungeTurnConditions({ state, turn: 11, decision: { progress: 'stay' }, innerVoice: 'off', innerDue: false }).inner_voice_rest, undefined, 'hidden: nothing to rest');
 });
 
 test('a new prologue seeds the actual first conversation place while an ongoing room is not rewound', async () => {

@@ -946,18 +946,85 @@ export function clipLoungeReply(reply: string, limit: number) {
   const boundary = Math.max(head.lastIndexOf('\n\n'), ...[...head.matchAll(/[.!?。！？](?:["”’)]|\s|$)/g)].map(match => match.index! + match[0].trimEnd().length));
   return withoutOpenAction((boundary >= limit * 0.6 ? head.slice(0, boundary) : head).trimEnd());
 }
-export function joinLoungeInnerVoice(reply: string, inner: string, limit?: number) {
-  if (limit === undefined) return inner.trim() ? `${reply.trimEnd()}${innerVoiceMark}${inner.trim()}` : reply;
+/**
+ * Where the inner voice shows (2026-11-30, by the owner): right after the line it gives away, not below the whole reply.
+ * It is still saved after the reply, and its mark carries the place in the reply ("[속마음:42]"), so everything that reads
+ * only what was said (the voice, the memory, the next turn, a report) reads the reply as before. A mark without a place
+ * (every earlier message) shows below the reply.
+ */
+const innerVoiceMarks = /\n\n\[속마음(?::(\d{1,5}))?\]\n/g;
+const innerVoicePlace = (text: string, at?: number) => at !== undefined && Number.isInteger(at) && at > 0 && at < text.length && text.slice(at).trim() !== '' ? at : undefined;
+const innerVoiceMarkAt = (at?: number) => at === undefined ? innerVoiceMark : `\n\n[속마음:${at}]\n`;
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/**
+ * The place in a reply right after the line the inner voice belongs to: the line the character quoted (`inner_after`), else
+ * its first spoken line. It is moved past an action it would split and on to the end of the sentence; at the very end of
+ * the reply it is no place (the thought shows below, as before).
+ */
+export function loungeInnerVoiceAt(reply: string, anchor = ''): number | undefined {
+  const text = reply.trimEnd();
+  const quote = anchor.replace(/^[\s"“”'‘’*]+|[\s"“”'‘’*]+$/g, '');
+  let end = -1;
+  if (quote.length >= 2) {
+    const found = text.indexOf(quote);
+    if (found >= 0) end = found + quote.length;
+    else {
+      const loose = new RegExp(quote.split(/\s+/).map(escapeRegExp).join('\\s+')).exec(text);
+      if (loose) end = loose.index + loose[0].length;
+    }
+  }
+  // The quoted line, unless it is the last one: the thought is never left at the end when an earlier line can carry it.
+  const quoted = end < 0 ? undefined : placeAfter(text, end);
+  if (quoted !== undefined) return quoted;
+  // Else after the first line that says something (not only an action), or its first sentence when it is the only one.
+  let start = 0, first = -1;
+  for (const line of text.split('\n')) {
+    if (/[가-힣A-Za-z0-9]/.test(line.replace(/\*[^*]*\*/g, '').replace(/\([^)]*\)/g, ''))) { first = start + line.length; break; }
+    start += line.length + 1;
+  }
+  const line = first < 0 ? undefined : placeAfter(text, first);
+  if (line !== undefined || first < 0) return line;
+  const sentence = /[.!?。！？…~]+["”’')]*(?=\s)/.exec(text.slice(start, first).replace(/\*[^*]*\*/g, match => ' '.repeat(match.length)));
+  return sentence ? placeAfter(text, start + sentence.index + sentence[0].length) : undefined;
+}
+function placeAfter(text: string, at: number): number | undefined {
+  let end = at;
+  // Never inside an *action*: past its closing star.
+  if ((text.slice(0, end).match(/\*/g) ?? []).length % 2 === 1) {
+    const close = text.indexOf('*', end);
+    if (close < 0) return undefined;
+    end = close + 1;
+  }
+  // On to the end of the sentence (or of the line), past closing quotes.
+  if (!/[.!?。！？…~]["”’')]*$/.test(text.slice(0, end))) {
+    const lineEnd = text.indexOf('\n', end) < 0 ? text.length : text.indexOf('\n', end);
+    const stop = /[.!?。！？…~]+["”’')]*(?=\s|$)/.exec(text.slice(end, lineEnd));
+    end = stop ? end + stop.index + stop[0].length : lineEnd;
+  }
+  while (end < text.length && /["”’')]/.test(text[end])) end += 1;
+  return innerVoicePlace(text, end);
+}
+export function joinLoungeInnerVoice(reply: string, inner: string, limit?: number, at?: number) {
+  if (limit === undefined) {
+    const text = reply.trimEnd();
+    return inner.trim() ? `${text}${innerVoiceMarkAt(innerVoicePlace(text, at))}${inner.trim()}` : reply;
+  }
   // The database limit is shared by dialogue and thought. Preserve dialogue first and never use a negative slice.
   const text = clipLoungeReply(reply, Math.max(0, limit));
   if (reply.length > limit) return text;
-  const remaining = Math.max(0, limit - text.length - innerVoiceMark.length);
+  const mark = innerVoiceMarkAt(innerVoicePlace(text, at));
+  const remaining = Math.max(0, limit - text.length - mark.length);
   const thought = clipLoungeReply(inner.trim(), remaining);
-  return thought ? `${text}${innerVoiceMark}${thought}` : text;
+  return thought ? `${text}${mark}${thought}` : text;
 }
-export function splitLoungeInnerVoice(text: string): { reply: string; inner: string } {
-  const at = text.lastIndexOf(innerVoiceMark);
-  return at < 0 ? { reply: text, inner: '' } : { reply: text.slice(0, at), inner: text.slice(at + innerVoiceMark.length).trim() };
+/** The reply, its inner voice and, when it has one, the place in the reply where the inner voice shows (`at`). */
+export function splitLoungeInnerVoice(text: string): { reply: string; inner: string; at?: number } {
+  const marks = [...text.matchAll(innerVoiceMarks)];
+  const mark = marks[marks.length - 1];
+  if (!mark || mark.index === undefined) return { reply: text, inner: '' };
+  const reply = text.slice(0, mark.index), inner = text.slice(mark.index + mark[0].length).trim();
+  const at = innerVoicePlace(reply, mark[1] === undefined ? undefined : Number(mark[1]));
+  return at === undefined ? { reply, inner } : { reply, inner, at };
 }
 /** What the voice reads aloud: the words only, without `*actions*`. */
 /**

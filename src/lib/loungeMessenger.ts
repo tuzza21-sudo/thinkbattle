@@ -57,7 +57,12 @@ relationship의 점수와 mood는 관계에서 쌓인 경향이다. 현재 자�
 대사와 속마음은 한국어로 쓴다. reply_char_limit는 저장되는 text와 inner_voice를 합친 글자 수의 상한이다. 그 안에서 문장을 자연스럽게 마무리하며 상한을 채울 필요는 없다. 출력은 JSON 객체 하나다.
 - character_life: 지금 이 인물의 상태를 짧게 쓴다. feeling은 기분, body는 몸 상태, attention은 자기 쪽에서 진행 중이거나 신경 쓰는 일, want는 지금 하고 싶은 행동, cause는 그 상태를 만든 일이다. 없는 내용은 빈 문자열이다. 사용자에 대한 단정이나 응답 작성 지침이 아니라 인물 자신의 상태만 적는다. 이전 상태를 이어 가며 이번 대화로 변한 부분을 반영한다.
 - text: 대사와 너 자신의 행동·심리를 한국어로 쓴다. 대사 밖의 행동·심리·장면 묘사는 *별표 한 쌍*으로 감싸 기울임체로 표시하고 괄호는 쓰지 않는다. 대사는 보통 글씨다. 서술 시점과 문단 구성은 인물의 표현 방식에 맡긴다. 주변 인물의 말이나 작은 사건도 장면에 맞게 그릴 수 있다. 지문과 대사의 순서나 개수는 자유다. 사용자의 행동·대사·감정·선택·동의를 대신 쓰지 않는다.
-${options.innerVoice === 'on' ? '- inner_voice: 겉으로 하지 않은 네 진짜 생각과 감정이다. 자기 욕망·기억·상반된 마음·순간의 충동을 네 독백 말투로 자유롭게 쓴다. 사용자의 발화를 분류하는 메모나 다음 응답의 운영 지침으로 만들지 않는다. 필요하면 연속된 턴에도 쓸 수 있고, 속으로 더 할 말이 없으면 빈 문자열이다.' : '- inner_voice: 사용자가 숨긴 설정이므로 빈 문자열이다. 드러내고 싶은 마음은 대사와 행동에 담는다.'}
+${options.innerVoice === 'on' ? `- inner_voice: 겉으로는 절대 하지 않을 네 진짜 속내다. 얼마나 자주 보일지는 코드가 정한다. turn.inner_voice_rest가 true이면 빈 문자열이다. 그 표시가 없는 턴은 속마음을 보일 차례이고, 방금 한 말 뒤에 숨긴 욕심·계산·질투·짜증·허영·충동이 있으면 쓴다. 칭찬·도발·질투·비교·추궁·작별처럼 마음이 움직인 순간에는 거의 언제나 숨긴 게 있다. 겉과 속이 정말 같을 때만 빈 문자열이다.
+  속마음은 착하지 않다. 상대를 배려하거나 존중하는 다짐, 상황을 차분히 정리하는 해설, 좋은 사람다운 반성으로 쓰지 않는다. 네 이익·자존심·욕망을 기준으로 이기적이고 적나라하게, 극적으로 쓴다. 방금 한 말이 연기였다면 그 연기를 까발리고, 속으로 셈하는 것, 숨긴 욕심, 들키기 싫은 약점, 유치한 질투, 상대를 갖고 싶은 마음, 이기고 싶은 마음을 그대로 쓴다. 겉말과 정반대여도 된다. 대사가 점잖고 여유로울수록 속은 더 노골적이다. 감정을 '조금', '아주 살짝', '아쉽네'처럼 줄여 말하지 않고, '~하고 싶지는 않다', '존중해야지', '두고 보자' 같은 절제나 다짐으로 마무리하지 않는다. 치미는 감정 그대로, 원하는 것을 원한다고 쓴다. 속마음은 혼잣말이라 상대에게 하듯 존댓말로 쓰지 않는다(인물 고유의 속마음 형식은 따른다). 짧고 날카롭게 한두 문장, 길어도 세 문장이다.
+  결의 차이(문장은 옮기지 않는다): 상대가 먼저 가겠다고 할 때 '아쉽지만 붙잡지는 말자'는 착한 속마음이고, '누구 만나러 가는데. 웃으면서 보내 주는 척은 한다. 다음엔 그 약속 따위 잊게 만들 거다'가 이 규칙의 속마음이다. 끌리지 않는다는 말을 들었을 때 '자존심이 조금 상하네'가 아니라 '끌리지 않는다고? 그 말, 석 달 안에 네 입으로 취소하게 만든다'처럼 쓴다.
+  깊이는 관계 단계(turn.stage)를 따른다. 낮은 단계에서는 상대를 향한 고백보다 자기 계산·경계·허영·짜증·호기심이 중심이고, 단계가 오를수록 상대를 향한 욕망·질투·소유욕·두려움이 노골적이 된다. turn.inner_voice_level은 그 단계에서 인정하는 마음의 정도이고 말투는 이 규칙대로 날카롭게 쓴다.
+  속마음에서도 상대를 모욕하거나 혐오하지 않고, 상대의 명시적인 거절을 숨은 호감으로 바꾸지 않으며, 신체적 수위는 relationship.intimacy를 넘지 않는다. 사용자의 발화를 분류하는 메모나 다음 응답의 운영 지침으로 만들지 않는다.
+- inner_after: 속마음이 보일 자리다. 그 속마음이 뒤집거나 까발리는 네 대사 한 문장을 text에서 글자 그대로 옮긴다. 속마음은 그 대사 바로 뒤에 나와 겉말과 속말이 곧바로 부딪친다. text의 마지막 문장은 고르지 않는다(대사가 한 문장뿐일 때만 그 문장). inner_voice가 빈 문자열이면 inner_after도 빈 문자열이다.` : '- inner_voice: 사용자가 숨긴 설정이므로 빈 문자열이다. 드러내고 싶은 마음은 대사와 행동에 담는다.\n- inner_after: 빈 문자열이다.'}
 member_name은 상대를 부를 이름이다. 시스템의 점수·이벤트·단계 이름은 대사로 읽지 않는다. 안전과 확정된 사실·합의는 유지하며, 그 밖의 표현은 이 인물의 성격과 지금 마음에 맡긴다.`;
 }
 
@@ -69,7 +74,7 @@ export const loungeCharacterLifeSchema = { type: 'object', additionalProperties:
   want: { type: 'string', description: '인물이 지금 스스로 하고 싶은 행동. 응답 작성 요령은 아님.' },
   cause: { type: 'string', description: '현재 상태를 만든 일과 이유. 모르면 빈 문자열.' },
 }, required: ['feeling', 'body', 'attention', 'want', 'cause'] } as const;
-export const loungeCompanionReplySchema = { type: 'object', properties: { character_life: loungeCharacterLifeSchema, text: { type: 'string' }, inner_voice: { type: 'string' } }, required: ['character_life', 'text', 'inner_voice'], additionalProperties: false } as const;
+export const loungeCompanionReplySchema = { type: 'object', properties: { character_life: loungeCharacterLifeSchema, text: { type: 'string' }, inner_voice: { type: 'string' }, inner_after: { type: 'string' } }, required: ['character_life', 'text', 'inner_voice', 'inner_after'], additionalProperties: false } as const;
 
 // ── The analyzer: the member's words and what they do to the scene ──
 /**
@@ -605,7 +610,7 @@ export type LoungeCompanionState = {
   scene_change?: { turn: number; at: number; explicit: boolean };
   /** The last turn the member asked to go somewhere else: the move itself may come a turn or two later. */
   scene_move_asked?: number;
-  /** The last turn whose reply carried an inner voice; retained as history, not a cooldown. */
+  /** The last turn whose reply carried an inner voice: it paces the next one (loungeInnerVoiceDue). */
   last_inner_turn?: number;
   /** The start of the replies that stepped in when the adult model was down (OpenAI's "I went too far"): kept out of what the next replies read (2026-11-18). */
   fallback_replies?: string[];
@@ -618,7 +623,20 @@ export type LoungeCompanionState = {
 };
 /** What makes a turn matter for the inner voice: read by the analyzer and the scene engine before the reply is written. */
 export const loungeInnerVoiceMatters = (analysis: LoungeAnalysis | undefined, decision?: Pick<LoungeSceneDecision, 'event'>) =>
-  !analysis || analysis.is_emotional_moment || analysis.moves_character === true || analysis.is_sincere_refusal || analysis.intimacy_proposal !== 'none' || Boolean(decision?.event);
+  Boolean(decision?.event) || Boolean(analysis && (analysis.is_emotional_moment || analysis.moves_character === true || analysis.is_sincere_refusal || analysis.intimacy_proposal !== 'none'));
+/**
+ * Whether this turn may carry an inner voice (2026-11-30, by the owner: "매번 루틴하게 안 나오게"). Never two replies running;
+ * an ordinary turn waits three or four turns after the last one (it varies, so it never falls into a beat), and a turn that
+ * matters (loungeInnerVoiceMatters) only the one. Even when due, the reply writes one only where what it says and what it
+ * thinks differ.
+ */
+export function loungeInnerVoiceDue(state: Pick<LoungeCompanionState, 'last_inner_turn'>, turn: number, matters = false) {
+  const since = turn - (state.last_inner_turn ?? -99);
+  // The same turn written again (다시 쓰기) keeps the chance the first reply had.
+  if (since <= 0) return true;
+  if (since === 1) return false;
+  return matters || since >= 3 + (turn % 2);
+}
 const strings = (value: unknown, max: number, length = 80) => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item.trim() !== '').map(item => item.trim().slice(0, length)).slice(-max) : [];
 const turnNumber = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 function readScene(value: unknown): LoungeScene | undefined {
@@ -807,7 +825,9 @@ export function loungeTurnConditions(input: { bible?: LoungeCharacterBible; stag
   // The scene's objects are what is there, not what to touch: a worn-out one is not offered again this turn.
   const scene = state.scene && overused.length ? { ...state.scene, objects: state.scene.objects.filter(item => !mentions(item, overused)) } : state.scene;
   const stage = input.stage ? Math.min(4, Math.max(1, input.stage)) as 1 | 2 | 3 | 4 : undefined;
-  const level = stage && input.innerVoice === 'on' ? bible?.innerVoice?.ladder[stage] : undefined;
+  // A resting turn (loungeInnerVoiceDue) carries no inner voice and is not told what one would reach.
+  const innerRest = input.innerVoice === 'on' && input.innerDue === false;
+  const level = stage && input.innerVoice === 'on' && !innerRest ? bible?.innerVoice?.ladder[stage] : undefined;
   const turning = bible?.innerVoice?.turningPoint;
   const belief = stage === 4 && turning ? `${turning.moment} ${turning.newBelief}` : bible?.innerVoice?.initialBelief;
   // How near she may come: the stage's step, or one more for a while after a graceful proposal.
@@ -837,6 +857,8 @@ export function loungeTurnConditions(input: { bible?: LoungeCharacterBible; stag
     // A sincere no comes before everything else in the turn.
     ...(input.sincereRefusal ? { priority: '사용자가 진심으로 거절했다. 압박을 즉시 멈추고 물러난다. 물러난 것을 탓하지 않는다.' } : {}),
     ...(stage ? { stage } : {}),
+    // Its turn (2026-11-30): told in the turn itself, where it is read, how far past what is said the thought goes.
+    ...(innerRest ? { inner_voice_rest: true } : input.innerVoice === 'on' && input.innerDue === true ? { inner_voice_now: '이번 턴은 속마음을 보일 차례다. 대사 뒤에 숨긴 이기적인 진심을 대사보다 한 걸음 더 노골적이고 극적으로 쓰고, 그 진심이 뒤집는 대사 바로 뒤에 놓는다.' } : {}),
     ...(scene ? decision.progress === 'transition'
       ? { previous_scene: { ...scene, turns_here: state.scene_turns } }
       : { scene: { ...scene, turns_here: state.scene_turns } } : {}),

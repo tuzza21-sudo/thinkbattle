@@ -169,6 +169,11 @@ export type LoungeFewShot = { stage: number; scene: string; user: string } & (
 export const loungeFewShotTurn = (shot: LoungeFewShot, innerVoice: 'on' | 'off') => 'on' in shot
   ? innerVoice === 'off' ? { text: formatLoungeNarration(shot.off.reply), inner_voice: '' } : { text: formatLoungeNarration(shot.on.reply), inner_voice: shot.on.inner_voice ?? '' }
   : { text: formatLoungeNarration(shot.reply), inner_voice: innerVoice === 'off' ? '' : shot.inner_voice ?? '' };
+/** An example turn as the reply reads it: what is said only; hidden, with its empty inner voice (see loungeCompanionSheetPrompt). */
+export const loungeExampleTurn = (shot: LoungeFewShot, innerVoice: 'on' | 'off') => {
+  const { text } = loungeFewShotTurn(shot, innerVoice);
+  return innerVoice === 'off' ? { text, inner_voice: '' } : { text };
+};
 /**
  * Something that happens where the two are. `sceneTypes` are the kinds of place it can happen in (any when absent); an
  * event that is not `repeatable` happens once with this member, and `cooldown` is the turns before it can happen again.
@@ -3488,7 +3493,6 @@ export function loungeBiblePrompt(character?: LoungeCharacter) {
     ...(character.specialToMe ? [`지금 이 사람이 너에게 다른 이유: ${character.specialToMe}`] : []),
   ].join(newline);
 }
-const withoutStars = (text: string) => text.replace(/\*/g, '').trim();
 /**
  * The companion sheet as a chat reply reads it (engine v4, 2026-11-02): the length, the actions to pick from, how the
  * inner voice speaks (or, hidden, where it shows instead), what never to do, how to end, and the example turns. All of
@@ -3514,7 +3518,9 @@ export function loungeCompanionSheetPrompt(character: LoungeCharacter | undefine
     ...(bible.hookStyle ? [`가끔 보이는 끝맺음 버릇: ${bible.hookStyle} 질문·자기 이야기·제안·여운 중 지금 하고 싶은 것으로 자연스럽게 이어 간다.`] : []),
     ...(bible.engineNote ? [`상대의 반응 읽기: ${bible.engineNote}`] : []),
     ...(bible.reservedMoments?.length ? [`이 인물에게 중요한 순간(고유 설정과 현재 흐름에 따라 이어 간다):${newline}${bible.reservedMoments.map(line => `- ${line}`).join(newline)}`] : []),
-    ...(shots.length ? [`좋은 예시(그 장면과 그 단계에서 나온 답이다. 문장을 옮기지 말고 형식, 분량, 결만 참고한다. 예시의 단계가 turn.stage보다 높으면 그 단계의 행동은 아직 하지 않는다${innerVoice === 'on' ? '. 속마음이 필요 없는 턴은 inner_voice를 빈 문자열로 둔다' : ''}):${newline}${shots.map(shot => `[${shot.stage}단계 · ${shot.scene}] 상대: ${shot.user}${newline}${JSON.stringify((turn => ({ ...turn, inner_voice: withoutStars(turn.inner_voice) }))(loungeFewShotTurn(shot, innerVoice)))}`).join(newline)}`] : []),
+    // The examples carry no inner voice (2026-11-30, by the owner): theirs were the kind, tidy thoughts the inner voice now
+    // leaves behind, and one in nearly every example taught one in nearly every reply.
+    ...(shots.length ? [`좋은 예시(그 장면과 그 단계에서 나온 답이다. 문장을 옮기지 말고 형식, 분량, 결만 참고한다. 예시의 단계가 turn.stage보다 높으면 그 단계의 행동은 아직 하지 않는다${innerVoice === 'on' ? '. 예시에는 속마음을 싣지 않았다. 속마음은 inner_voice 규칙대로 쓴다' : ''}):${newline}${shots.map(shot => `[${shot.stage}단계 · ${shot.scene}] 상대: ${shot.user}${newline}${JSON.stringify(loungeExampleTurn(shot, innerVoice))}`).join(newline)}`] : []),
   ].join(newline);
 }
 /** The companion's stable identity, once. Scene examples and the current relationship live in the turn input. */
@@ -3548,7 +3554,7 @@ export function loungeCompanionVoiceExamples(character: LoungeCharacter | undefi
   const terms = [...new Set((options.userText?.toLowerCase().match(/[가-힣a-z0-9]{2,}/g) ?? []).map(word => word.replace(/(?:에서|으로|은|는|이|가|을|를|도|에)$/, '')).filter(word => word.length >= 2))].slice(0, 40);
   const scored = shots.map((shot, index) => ({ shot, index, score: terms.filter(term => `${shot.scene} ${shot.user}`.toLowerCase().includes(term)).length * 10 + shot.stage }));
   return scored.sort((a, b) => b.score - a.score || ((a.index + (options.turn ?? 0)) % shots.length) - ((b.index + (options.turn ?? 0)) % shots.length)).slice(0, 2)
-    .map(({ shot }) => ({ stage: shot.stage, scene: shot.scene, user: shot.user, ...loungeFewShotTurn(shot, options.innerVoice) }));
+    .map(({ shot }) => ({ stage: shot.stage, scene: shot.scene, user: shot.user, ...loungeExampleTurn(shot, options.innerVoice) }));
 }
 /**
  * How every character treats questions about themselves. They are written as people with a past, never as "an AI
