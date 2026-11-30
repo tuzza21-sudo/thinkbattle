@@ -2859,7 +2859,8 @@ test('the analyzer reads the member\'s words and the scene before every chat rep
     assert.equal(input.turn.stage, 1);
     // Turn 7 is off the beat: the stage's leaning without what changes at it (see the beat test below).
     assert.equal(input.turn.rule_break, undefined);
-    assert.equal(input.turn.inner_voice_level.level, charactersLib.getLoungeCharacter('auditor').bible.innerVoice.ladder[1].level);
+    // The inner voice is at the closest stage whatever the stage (2026-11-30): its degree in short, off the beat.
+    assert.equal(input.turn.inner_voice_level.level, charactersLib.getLoungeCharacter('auditor').bible.innerVoice.ladder[4].level.split('.')[0]);
     assert.equal(input.turn.inner_voice_level.example, undefined);
     assert.equal(input.turn.belief, undefined);
     assert.equal(input.turn.avoid, undefined, 'past reactions are not turn prohibitions');
@@ -3434,7 +3435,7 @@ test('what changes at a stage is told one turn in three, and its sample lines wi
   assert.deepEqual(on.rule_break, { rule: bible.ruleBreak.rule, now: bible.ruleBreak.byStage[4] });
   assert.equal(on.dominance, bible.dominanceLadder[4]);
   assert.equal(on.inner_voice_level.level, bible.innerVoice.ladder[4].level);
-  assert.ok(on.inner_voice_level.example);
+  assert.equal(on.inner_voice_level.example, undefined, 'the ladder\'s sample line is never told');
   assert.equal(off.rule_break, undefined);
   assert.equal(off.inner_voice_level.example, undefined);
   assert.equal(off.inner_voice_level.level, bible.innerVoice.ladder[4].level, 'only the degree');
