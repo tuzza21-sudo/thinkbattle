@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { loadTs } from './lounge-ts-loader.mjs';
+// These tests describe relationships from the first stage; the live start stage (3 since 2026-11-30) has its own tests.
+process.env.LOUNGE_START_STAGE ??= '1';
 
 const relationship = loadTs(fileURLToPath(new URL('../src/lib/relationship/index.ts', import.meta.url)));
 const { relationshipResponseInstructions, relationshipResponseInstructionsFor, relationshipConfigs: configs, createRelationship, processTurn, initialMood, describeRelationship, validateRelationshipConfig, applyDecay, relationshipPromptContext, parseDetectedEvents } = relationship;
@@ -690,4 +692,43 @@ test('a beta account that tests the closest stage starts every character there, 
   for (const email of ['beta06@saseok.kr', 'beta07@saseok.kr']) assert.equal(relationship.startsAtClosestStage({ id: 'x', email }), false, email);
   assert.equal(relationship.startsAtClosestStage({ id: 'abc', email: 'other@example.com' }, { LOUNGE_CLOSEST_START_USERS: 'ABC, nobody@x.y' }), true, 'more accounts by the environment');
   assert.equal(relationship.startsAtClosestStage(undefined), false);
+});
+
+test('every relationship starts at the third stage, halfway to the closest, and never falls below it (2026-11-30)', () => {
+  const before = process.env.LOUNGE_START_STAGE;
+  delete process.env.LOUNGE_START_STAGE;
+  try {
+    for (const config of Object.values(configs)) {
+      const stages = config.stages.filter(stage => stage.enabled !== false), third = stages[2], closest = stages[3];
+      const fresh = relationship.relationshipFromRow(config, null);
+      assert.equal(fresh.stage, third.id, `${config.characterId}: a new relationship starts at the third stage`);
+      for (const [metric, line] of Object.entries(third.enter.min ?? {})) {
+        assert.ok(fresh.scores[metric] >= line + 6, `${config.characterId}: ${metric} holds the third stage`);
+        assert.ok(fresh.scores[metric] < closest.enter.min[metric], `${config.characterId}: ${metric} is still short of the closest stage`);
+      }
+      // A relationship saved at the first stage is raised; one at the closest stays.
+      const row = { scores: config.initial, stage: stages[0].id, pending: { direction: null, turns: 0 }, recent_events: [], memories: [], meaningful_turns: 3, turn_count: 9, last_interaction_at: null, version: 2 };
+      const lifted = relationship.relationshipFromRow(config, row);
+      assert.equal(lifted.stage, third.id);
+      assert.equal(lifted.turnCount, 9, 'its history stays');
+      assert.equal(relationship.relationshipFromRow(config, { ...row, stage: closest.id, scores: fresh.scores }).stage, closest.id);
+    }
+    // A severe event takes it down to the third stage at most; good turns reach the closest in a handful of replies.
+    const config = configs.closer;
+    let record = relationship.relationshipFromRow(config, null);
+    const crude = processTurn({ record, config, mood: initialMood(config), events: [event('VIOLATES_BOUNDARY'), event('MAKES_CRUDE_ADVANCE')], hasUserTurn: true, now });
+    assert.equal(crude.record.stage, 'SERIOUS_PLAYER', 'never below the start stage');
+    let turns = 0;
+    while (record.stage !== 'PARTNER' && turns < 30) {
+      record = processTurn({ record, config, mood: initialMood(config), events: [event(['FLIRTS_PLAYFULLY', 'SHOWS_CARE', 'NEGOTIATES_BOLDLY'][turns % 3]), event('NEGOTIATES_BOLDLY')], hasUserTurn: true, now: later(turns) }).record;
+      turns++;
+    }
+    assert.equal(record.stage, 'PARTNER');
+    assert.ok(turns <= 15, `the closest stage comes soon: ${turns} turns`);
+    // LOUNGE_START_STAGE=1 brings back the old start.
+    process.env.LOUNGE_START_STAGE = '1';
+    assert.equal(relationship.relationshipFromRow(config, null).stage, 'PROSPECT');
+  } finally {
+    if (before === undefined) delete process.env.LOUNGE_START_STAGE; else process.env.LOUNGE_START_STAGE = before;
+  }
 });

@@ -6,6 +6,8 @@ import { filmCard, filmMaterial, filmSource, filmStudyFixture } from './lounge-f
 import { fileURLToPath } from 'node:url';
 import { loadTs } from './lounge-ts-loader.mjs';
 import { createRequire } from 'node:module';
+// These tests describe relationships from the first stage; the live start stage (3 since 2026-11-30) has its own tests.
+process.env.LOUNGE_START_STAGE ??= '1';
 const compile = (path, require = () => {}) => {
   const exports = {};
   new Function('exports', 'require', ts.transpileModule(readFileSync(new URL(path, import.meta.url), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } }).outputText)(exports, require);
