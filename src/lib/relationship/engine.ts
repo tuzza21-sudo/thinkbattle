@@ -35,12 +35,13 @@ export const relationshipSettings = {
   memoryLimit: 12,
   recentEventLimit: 30,
   /**
-   * Where every relationship starts, and the lowest it falls back to: the first stage, as before (2026-11-30, by the owner:
-   * a stage-3 start made strangers talk as if they knew each other; the closeness opens at the third stage instead, see
-   * openStage). The server's LOUNGE_START_STAGE (1-4) sets another one without a release: above 1 the scores start
-   * halfway to the next stage and the record never falls below it.
+   * Where a new relationship starts (2026-11-30, by the owner): the second stage, where interest and light flirting show,
+   * at its line (the third, where everything opens, comes after roughly 10-18 good turns). There is no floor: a member who
+   * is rude or crosses a line takes it down to the first. Relationships already saved stay where they are. (A stage-3 start
+   * made strangers talk as if they knew each other; the first stage held them off too long.) The server's
+   * LOUNGE_START_STAGE (1-4) sets another one without a release; 1 is the first stage.
    */
-  startStage: 1,
+  startStage: 2,
   /**
    * The stage from which everything is open (2026-11-30, by the owner: "3단계부터 다 열리게"): from it on the turn is told the
    * closest stage (its lines, its touch and adult scene, its stories), while the record, the gauges and the next line stay
@@ -93,27 +94,23 @@ export function relationshipAsTold(config: RelationshipConfig, record: Relations
   const stages = enabledStages(config), index = stages.findIndex(stage => stage.id === record.stage), closest = stages[stages.length - 1];
   return closest && index >= relationshipOpenIndex(config) && record.stage !== closest.id ? { ...record, stage: closest.id } : record;
 }
-/** The scores a record starts with at the start stage: halfway between its line and the next stage's, never below its line plus a margin. */
+/** The scores a record starts with at the start stage: its line plus a small margin, short of the next stage's line. */
+const startMargin = 4;
 function startScores(config: RelationshipConfig, scores: Scores): Scores {
   const stages = enabledStages(config), index = relationshipStartIndex(config), stage = stages[index], next = stages[index + 1];
   const lifted = { ...scores };
   for (const [metric, value] of Object.entries(stage.enter.min ?? {})) {
     const line = value ?? 0, ahead = next?.enter.min?.[metric];
-    const target = typeof ahead === 'number' ? Math.max(line + 6, Math.min(ahead - 1, Math.round((line + ahead) / 2))) : line + 6;
+    const target = typeof ahead === 'number' ? Math.min(ahead - 1, line + startMargin) : line + startMargin;
     lifted[metric] = Math.max(lifted[metric] ?? 0, clampScore(target));
   }
   for (const [metric, value] of Object.entries(stage.enter.max ?? {})) lifted[metric] = Math.min(lifted[metric], clampScore((value ?? 100) - 1));
   return lifted;
 }
-/** A new relationship, at the start stage (see relationshipSettings.startStageIndex). */
+/** A new relationship, at the start stage (see relationshipSettings.startStage); a saved one is never moved to it. */
 export function createStartRelationship(config: RelationshipConfig): RelationshipRecord {
-  return liftToStartStage(config, createRelationship(config));
-}
-/** A record below the start stage (every relationship saved before 2026-11-30 that had not reached it) is raised to it. */
-export function liftToStartStage(config: RelationshipConfig, record: RelationshipRecord): RelationshipRecord {
-  const stages = enabledStages(config), index = relationshipStartIndex(config);
-  if (index === 0 || Math.max(0, stages.findIndex(stage => stage.id === record.stage)) >= index) return record;
-  return { ...record, stage: stages[index].id, scores: startScores(config, record.scores), pending: { direction: null, turns: 0 } };
+  const stages = enabledStages(config), index = relationshipStartIndex(config), fresh = createRelationship(config);
+  return index === 0 ? fresh : { ...fresh, stage: stages[index].id, scores: startScores(config, fresh.scores) };
 }
 
 export function createRelationship(config: RelationshipConfig): RelationshipRecord {
@@ -275,9 +272,7 @@ export function evaluateStage(config: RelationshipConfig, record: RelationshipRe
   let index = Math.max(0, stages.findIndex(stage => stage.id === record.stage));
   let pending = { ...record.pending };
   let change: TurnLog['stageChange'] = null;
-  // A relationship at the start stage or above never falls below it (2026-11-30); one below it (a record not lifted) as before.
-  const floor = index >= relationshipStartIndex(config) ? relationshipStartIndex(config) : 0;
-  const holds = (i: number) => i <= floor || meets(scores, holdCondition(config, i));
+  const holds = (i: number) => i === 0 || meets(scores, holdCondition(config, i));
   const keeps = (i: number) => holds(i);
   if (!keeps(index)) {
     if (severe) {
@@ -501,6 +496,18 @@ export function relationshipDisclosure(config: RelationshipConfig, index: number
 }
 
 /** Context for the response model. Numbers are given for nuance; the model must not say them. */
+/**
+ * How well the two really know each other, from what they have really said (2026-11-30, by the owner: a warm start made
+ * strangers talk like old acquaintances, "늘 예상보다 짧네요"). The stage says how much is shown; this says what is known.
+ */
+export const relationshipFirstMeetingTurns = 12;
+export const relationshipNewAcquaintanceTurns = 40;
+export function relationshipAcquaintance(record: Pick<RelationshipRecord, 'turnCount' | 'memories'>) {
+  if (record.turnCount < relationshipFirstMeetingTurns && record.memories.length === 0) return '둘은 오늘 처음 만났다. 상대에 대해 아는 것은 지금 이 대화에서 들은 것뿐이다. 함께 보낸 과거나 습관(“늘”, “지난번”, “예전에 우리”, “또 그러네”, “여전하네”)을 지어내지 않는다. 캐릭터 설정이나 이야기(시나리오)에 적힌 과거만 둘의 과거다. 끌림과 솔직함은 단계만큼 드러내되, 오래 안 사이인 척은 하지 않는다. 첫 만남의 어색함과 탐색이 남아 있다.';
+  if (record.turnCount < relationshipNewAcquaintanceTurns) return '만난 지 얼마 안 됐다. 상대에 대해 아는 것은 memories와 지금까지 실제로 나눈 대화에 나온 것뿐이다. 그 밖의 공유 이력, 습관, 둘만의 농담을 지어내지 않는다.';
+  return undefined;
+}
+
 export function relationshipPromptContext(record: RelationshipRecord, config: RelationshipConfig, mood: Mood) {
   const stages = enabledStages(config);
   const stage = stages.find(item => item.id === record.stage) ?? config.stages[0];
@@ -509,6 +516,7 @@ export function relationshipPromptContext(record: RelationshipRecord, config: Re
     outing: relationshipOutingGuidance(Math.max(0, stages.indexOf(stage)), stages.length),
     intimacy: relationshipIntimacyGuidance(Math.max(0, stages.indexOf(stage)), Boolean(config.adultFlirtation)),
     ...(config.stageDisclosure ? { self_disclosure: relationshipDisclosure(config, Math.max(0, stages.indexOf(stage))) } : {}),
+    ...(relationshipAcquaintance(record) ? { acquaintance: relationshipAcquaintance(record) } : {}),
     character_core: config.core,
     speech_level: speechLevel(config, stage.id),
     stage: { id: stage.id, label: stage.label, hint: stage.hint, tone_reference: stage.line, ...(config.adultFlirtation && (config.stageRomance?.[stage.id] || relationshipSharedRomance(stages.indexOf(stage))) ? { romance: config.stageRomance?.[stage.id] || relationshipSharedRomance(stages.indexOf(stage)) } : {}) },

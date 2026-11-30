@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { loadTs } from './lounge-ts-loader.mjs';
 // These tests describe each stage as it is told (closest at 4); the live open stage (3 since 2026-11-30) has its own tests.
 process.env.LOUNGE_OPEN_STAGE ??= '4';
+// …and from the first stage; the live start (the second stage since 2026-11-30) has its own test.
+process.env.LOUNGE_START_STAGE ??= '1';
 const load = path => loadTs(fileURLToPath(new URL(path, import.meta.url)));
 const m = load('../src/lib/loungeMessenger.ts');
 const turns = load('../src/lib/loungeTurnPersistence.ts');
