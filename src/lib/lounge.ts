@@ -362,6 +362,21 @@ export const loungeHosts = [
  */
 export const loungeRelationshipHostIds: readonly string[] = loungeHosts.map(host => host.id);
 /**
+ * Characters taken off the site (2026-11-30, by the owner): 이한결 (shaman), whose tarot and saju consulting card companies
+ * will not accept for payment. Their data stays for the rooms already in the database, but no list, page, search page or
+ * plan shows them, a member's chat list leaves them out, and the server answers no new turn with them.
+ * LOUNGE_WITHDRAWN_HOSTS (ids with commas, empty for none) replaces the list where a process environment exists: on
+ * the server and in the tests of the features these characters had. The browser always uses the list.
+ */
+export const loungeWithdrawnHostIds: readonly string[] = ['shaman'];
+const withdrawnHosts = () => {
+  const set = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.LOUNGE_WITHDRAWN_HOSTS;
+  return set === undefined ? loungeWithdrawnHostIds : set.split(',').map(id => id.trim()).filter(Boolean);
+};
+export const isLoungeWithdrawnHost = (id?: string | null) => withdrawnHosts().includes(id ?? '');
+/** The built-in characters the site shows. */
+export const loungeListedHosts = loungeHosts.filter(host => !isLoungeWithdrawnHost(host.id));
+/**
  * Playback gain on top of the shared boost, for voices the speech model renders quietly.
  * Measured on the sample sentences: Velvet Knife's earlier OpenAI voice (sage) averaged about 9 dB below the other five
  * hosts (-28.7 vs -19 to -21 dBFS), so she has 2.5x (+8 dB). She briefly spoke with Gemini Gacrux, which needed no boost,
@@ -400,7 +415,7 @@ export const loungeNewCharacters: ReadonlyArray<{ id: string; headline: string; 
   { id: 'guide', headline: '피렌체·베네치아·돌로미티, 짓궂은 이탈리아 가이드', story: true },
 ];
 /** The order of the regular cast row on the lobby (2026-10-27); the new characters are not in it. The data order of loungeCharacters is unchanged. */
-export const loungeLobbyCastOrder: readonly string[] = ['closer', 'diplomat', 'auditor', 'jaeseok', 'velvet', 'trickster', 'shaman'];
+export const loungeLobbyCastOrder: readonly string[] = ['closer', 'diplomat', 'auditor', 'jaeseok', 'velvet', 'trickster'];
 export const loungeCharacterProfiles: Record<string, { traits: readonly string[]; summary: string }> = {
   ina: { traits: ['설레게 튕기는 밀당', '재치 있는 티키타카', '따뜻한 현실주의자'], summary: '출판 편집자 윤서연. 편안하게 웃다가 예상치 못한 직설 한마디로 설레게 하고, 한 걸음 다가오면 살짝 물러서요. 받아치는 재미를 아는 사람이에요.' },
   jaeseok: { traits: ['함께 웃는 유머', '재치 있는 관찰', '둘만의 농담'], summary: '재밌게 떠들고 싶을 때. 대화가 쌓일수록 둘만 아는 농담이 생겨요.' },

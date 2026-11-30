@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, LoaderCircle, Pencil, Plus, Star, Trash2 } from 'lucide-react';
 import { deleteMyLoungePersona, listMyLoungePersonas, saveMyLoungePersona } from '../lib/loungeApi';
-import { loungeCharacters } from '../lib/loungeCharacters';
+import { loungeListedCharacters as loungeCharacters } from '../lib/loungeCharacters';
 import { loungePersonaLimits, type LoungeMemberPersonaRow } from '../lib/loungePersonas';
 
 type Draft = Omit<LoungeMemberPersonaRow, 'id'> & { id?: string };

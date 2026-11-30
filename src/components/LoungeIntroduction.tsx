@@ -4,7 +4,7 @@ import {
   ArrowRight, AudioLines, BarChart3, BookMarked, BookOpen, Briefcase, Eye, Feather, GraduationCap, Handshake, Landmark, Lock,
   MessageCircle, Mic, Newspaper, Palette, Phone, ShieldCheck, Target, UserRound, Mountain, MapPin } from 'lucide-react';
 import { getLoungeHost, loungeCharacterProfiles } from '../lib/lounge';
-import { loungeCharacters } from '../lib/loungeCharacters';
+import { loungeListedCharacters as loungeCharacters } from '../lib/loungeCharacters';
 import './LoungeIntroduction.css';
 
 const bars = [14, 26, 38, 22, 46, 30, 18, 40, 28, 16, 34, 24, 44, 20, 32];

@@ -30,7 +30,7 @@ async function openPaymentWindow(order: LoungePaymentOrder): Promise<{ paymentId
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : '결제를 시작하지 못했어요.';
 
-/** The free plan and the paid plan by the month and by the year, shown at the bottom of the lounge home. */
+/** The free plan and the paid plan (one month of use per payment), shown at the bottom of the lounge home. */
 export function LoungePricing({ user, onLoginRequest }: { user: AppUser | null; onLoginRequest?: () => void }) {
   const navigate = useNavigate();
   const [busy, setBusy] = useState<string | null>(null);
@@ -84,8 +84,9 @@ export function LoungePricing({ user, onLoginRequest }: { user: AppUser | null; 
           {plan.badge && <span className="lounge-pricing-badge">{plan.badge}</span>}
         </div>
         <p className="lounge-pricing-tagline">{plan.tagline}</p>
-        <p className="lounge-pricing-price"><b>{plan.price.toLocaleString('ko-KR')}원</b><span>/ {loungeTermLabel(plan.term)}</span></p>
+        <p className="lounge-pricing-price"><b>{plan.price.toLocaleString('ko-KR')}원</b><span>/ {loungeTermLabel(plan.term)} 이용</span></p>
         {plan.perMonth && <p className="lounge-pricing-permonth">{plan.perMonth}</p>}
+        {plan.period && <p className="lounge-pricing-permonth">{plan.period}</p>}
         <ul className="lounge-pricing-features">
           {plan.features.map(feature => <li key={feature}><Check size={15} aria-hidden="true" />{feature}</li>)}
         </ul>
@@ -103,7 +104,7 @@ export function LoungePricing({ user, onLoginRequest }: { user: AppUser | null; 
       </li>)}
     </ul>
     {notice && !noticeFor && <p className="lounge-pricing-notice" role="status">{notice}</p>}
-    <p className="lounge-pricing-fine">부가세 포함 가격이에요. 결제한 날부터 월간은 1개월, 연간은 1년 동안 이용할 수 있고, 자동으로 다시 결제되지 않아요. 결제는 포트원을 거쳐 KG이니시스에서 안전하게 처리되고, 신용·체크카드와 네이버페이·카카오페이·토스페이로 결제할 수 있어요. 결제 후 7일 안에 늘어난 기능을 쓰지 않았다면 계정 관리의 ‘이용권’에서 바로 취소하고 환불받을 수 있어요. 그 밖의 취소·환불은 <Link to="/terms">이용약관</Link>을 확인하거나 <a href="mailto:ask.saseok@gmail.com">ask.saseok@gmail.com</a>으로 문의해 주세요.</p>
+    <p className="lounge-pricing-fine">부가세 포함 가격이에요. Plus는 한 번 결제하면 결제한 날부터 1개월 동안 이용하는 이용권이고, 자동으로 다시 결제되지 않아요. 1개월이 지나면 무료 이용 범위로 돌아가요. 결제는 포트원을 거쳐 KG이니시스에서 안전하게 처리되고, 신용·체크카드와 네이버페이·카카오페이·토스페이로 결제할 수 있어요. 결제 후 7일 안에 늘어난 기능을 쓰지 않았다면 계정 관리의 ‘이용권’에서 바로 취소하고 환불받을 수 있어요. 그 밖의 취소·환불은 <Link to="/terms">이용약관</Link>을 확인하거나 <a href="mailto:ask.saseok@gmail.com">ask.saseok@gmail.com</a>으로 문의해 주세요.</p>
   </section>;
 }
 

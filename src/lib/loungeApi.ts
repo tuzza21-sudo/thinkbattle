@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { loungeNeedsStudy, normalizeLoungeTopicBrief, type LoungeHelpKind, type LoungeSpeechEngine, type LoungeTopicBrief, type LoungeHostId, type LoungeAgeGroup, type LoungeThemeId, type LoungeRoom, type LoungeRoomSummary, type LoungeSpace, type LoungeSpaceTable, type LoungeOpenTable, type LoungeSpaceWait, type LoungeMember, type LoungeMessage, type LoungeTopicStudy } from './lounge';
+import { isLoungeWithdrawnHost, loungeNeedsStudy, normalizeLoungeTopicBrief, type LoungeHelpKind, type LoungeSpeechEngine, type LoungeTopicBrief, type LoungeHostId, type LoungeAgeGroup, type LoungeThemeId, type LoungeRoom, type LoungeRoomSummary, type LoungeSpace, type LoungeSpaceTable, type LoungeOpenTable, type LoungeSpaceWait, type LoungeMember, type LoungeMessage, type LoungeTopicStudy } from './lounge';
 import type { LoungeHostReason, LoungeSession, LoungeSessionAction } from './loungeSession';
 import type { RelationshipView } from './relationship/types';
 import type { LoungeCharacterPost } from './loungePhotos';
@@ -393,7 +393,8 @@ export const startLoungeScenario = (id: string, nickname: string, note?: string,
 /** Opens (or continues) a one-to-one chat with a member's character; returns the room id. */
 /** A member's one-to-one conversation in their chat list: the latest with each character they have talked with. */
 export type LoungeChatSummary = { room_id: string; character_id: string; story: string | null; last_text: string; last_kind: string; last_at: string; open: boolean; character_name: string | null; character_portrait: string | null };
-export const listLoungeChats = () => loungeRpc<LoungeChatSummary[]>('list_my_lounge_chats', {});
+/** The member's chats, without the characters taken off the site (loungeWithdrawnHostIds). */
+export const listLoungeChats = async () => (await loungeRpc<LoungeChatSummary[]>('list_my_lounge_chats', {})).filter(chat => !isLoungeWithdrawnHost(chat.character_id));
 /** Deletes the conversation and resets this character's memory and relationship. */
 export const deleteLoungeChat = (roomId: string) => loungeRpc<boolean>('delete_lounge_chat', { p_room: roomId });
 /** Opens a member's own one-to-one conversation again and returns the room to open (a long one goes on in a new room). */

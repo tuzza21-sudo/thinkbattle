@@ -7,7 +7,7 @@ import { loadTs } from './lounge-ts-loader.mjs';
 const { seoFor, seoJsonLd, seoRobots } = loadTs(fileURLToPath(new URL('../src/lib/seo.ts', import.meta.url)));
 const { seoGuides, seoCharacterPortrait } = loadTs(fileURLToPath(new URL('../src/lib/seoContent.ts', import.meta.url)));
 const { buildSitemap, buildLlmsTxt, buildLlmsFullTxt, renderPage, pagesToWrite, quietPagesToWrite, fileFor } = await import('./seo-build.mjs');
-const { loungeCharacters } = loadTs(fileURLToPath(new URL('../src/lib/loungeCharacters.ts', import.meta.url)));
+const { loungeListedCharacters: loungeCharacters } = loadTs(fileURLToPath(new URL('../src/lib/loungeCharacters.ts', import.meta.url)));
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('the sitemap lists the home at the bare domain, the keyword pages and every character page; the legal pages are open but not offered to search', () => {
@@ -17,6 +17,7 @@ test('the sitemap lists the home at the bare domain, the keyword pages and every
     assert.equal(seoFor(path)?.noindex, false, `${path} can be indexed`);
   }
   assert.ok(!sitemap.includes('/lounge</loc>'), '/lounge is not an address of its own');
+  assert.ok(!sitemap.includes('/lounge/characters/shaman') && !buildLlmsTxt().includes('/lounge/characters/shaman') && !buildLlmsFullTxt().includes('이한결'), '이한결 is off the site (2026-11-30)');
   for (const path of ['/terms', '/privacy', '/account-deletion']) {
     assert.ok(!sitemap.includes(`<loc>https://saseok.kr${path}</loc>`), `${path} is not in the sitemap`);
     const seo = seoFor(path);
