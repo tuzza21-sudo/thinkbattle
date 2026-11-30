@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { loadTs } from './lounge-ts-loader.mjs';
 // These tests describe each stage as it is told (closest at 4); the live open stage (3 since 2026-11-30) has its own tests.
 process.env.LOUNGE_OPEN_STAGE ??= '4';
+// …and from the first stage; the live start (the second stage since 2026-11-30) has its own test.
+process.env.LOUNGE_START_STAGE ??= '1';
 
 test('early visit corrections select the correction example rather than a later-stage or unrelated date', () => {
   const { getLoungeCharacter, loungeCompanionVoiceExamples } = loadTs(fileURLToPath(new URL('../src/lib/loungeCharacters.ts', import.meta.url)));

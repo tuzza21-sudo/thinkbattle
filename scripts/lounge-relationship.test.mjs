@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { loadTs } from './lounge-ts-loader.mjs';
 // These tests describe each stage as it is told (closest at 4); the live open stage (3 since 2026-11-30) has its own tests.
 process.env.LOUNGE_OPEN_STAGE ??= '4';
+// …and from the first stage; the live start (the second stage since 2026-11-30) has its own test.
+process.env.LOUNGE_START_STAGE ??= '1';
 
 const relationship = loadTs(fileURLToPath(new URL('../src/lib/relationship/index.ts', import.meta.url)));
 const { relationshipResponseInstructions, relationshipResponseInstructionsFor, relationshipConfigs: configs, createRelationship, processTurn, initialMood, describeRelationship, validateRelationshipConfig, applyDecay, relationshipPromptContext, parseDetectedEvents } = relationship;
@@ -695,43 +697,54 @@ test('a beta account that tests the closest stage starts every character there, 
   assert.equal(relationship.startsAtClosestStage(undefined), false);
 });
 
-test('LOUNGE_START_STAGE=3 starts every relationship at the third stage, halfway to the closest, never below it (PR #326); unset, the first stage', () => {
+test('a new relationship starts at the second stage, at its line, with no floor; a saved one stays where it is (2026-11-30)', () => {
   const before = process.env.LOUNGE_START_STAGE;
-  process.env.LOUNGE_START_STAGE = '3';
+  delete process.env.LOUNGE_START_STAGE;
   try {
     for (const config of Object.values(configs)) {
-      const stages = config.stages.filter(stage => stage.enabled !== false), third = stages[2], closest = stages[3];
+      const stages = config.stages.filter(stage => stage.enabled !== false), second = stages[1], third = stages[2];
       const fresh = relationship.relationshipFromRow(config, null);
-      assert.equal(fresh.stage, third.id, `${config.characterId}: a new relationship starts at the third stage`);
-      for (const [metric, line] of Object.entries(third.enter.min ?? {})) {
-        assert.ok(fresh.scores[metric] >= line + 6, `${config.characterId}: ${metric} holds the third stage`);
-        assert.ok(fresh.scores[metric] < closest.enter.min[metric], `${config.characterId}: ${metric} is still short of the closest stage`);
+      assert.equal(fresh.stage, second.id, `${config.characterId}: a new relationship starts at the second stage`);
+      for (const [metric, line] of Object.entries(second.enter.min ?? {})) {
+        assert.ok(fresh.scores[metric] >= line, `${config.characterId}: ${metric} holds the second stage`);
+        assert.ok(fresh.scores[metric] < third.enter.min[metric], `${config.characterId}: ${metric} is short of the third`);
       }
-      // A relationship saved at the first stage is raised; one at the closest stays.
+      // A relationship saved at the first stage stays there (it may have fallen there).
       const row = { scores: config.initial, stage: stages[0].id, pending: { direction: null, turns: 0 }, recent_events: [], memories: [], meaningful_turns: 3, turn_count: 9, last_interaction_at: null, version: 2 };
-      const lifted = relationship.relationshipFromRow(config, row);
-      assert.equal(lifted.stage, third.id);
-      assert.equal(lifted.turnCount, 9, 'its history stays');
-      assert.equal(relationship.relationshipFromRow(config, { ...row, stage: closest.id, scores: fresh.scores }).stage, closest.id);
+      assert.equal(relationship.relationshipFromRow(config, row).stage, stages[0].id);
     }
-    // A severe event takes it down to the third stage at most; good turns reach the closest in a handful of replies.
+    // Crossing a line takes it down to the first stage; good turns open everything (the third stage) in about 10-18.
     const config = configs.closer;
     let record = relationship.relationshipFromRow(config, null);
-    const crude = processTurn({ record, config, mood: initialMood(config), events: [event('VIOLATES_BOUNDARY'), event('MAKES_CRUDE_ADVANCE')], hasUserTurn: true, now });
-    assert.equal(crude.record.stage, 'SERIOUS_PLAYER', 'never below the start stage');
+    let fallen = record, rude = 0;
+    while (fallen.stage !== 'PROSPECT' && rude < 5) fallen = processTurn({ record: fallen, config, mood: initialMood(config), events: [event('VIOLATES_BOUNDARY'), event('MAKES_CRUDE_ADVANCE')], hasUserTurn: true, now: later(rude++) }).record;
+    assert.equal(fallen.stage, 'PROSPECT', 'no floor: crossing lines takes it down to the first stage');
+    assert.ok(rude >= 1 && rude <= 3, `in a few turns: ${rude}`);
     let turns = 0;
-    while (record.stage !== 'PARTNER' && turns < 30) {
+    while (record.stage !== 'SERIOUS_PLAYER' && turns < 60) {
       record = processTurn({ record, config, mood: initialMood(config), events: [event(['FLIRTS_PLAYFULLY', 'SHOWS_CARE', 'NEGOTIATES_BOLDLY'][turns % 3]), event('NEGOTIATES_BOLDLY')], hasUserTurn: true, now: later(turns) }).record;
       turns++;
     }
-    assert.equal(record.stage, 'PARTNER');
-    assert.ok(turns <= 15, `the closest stage comes soon: ${turns} turns`);
-    // Unset (the live default since 2026-11-30, by the owner), a relationship starts at the first stage again.
-    delete process.env.LOUNGE_START_STAGE;
-    assert.equal(relationship.relationshipFromRow(config, null).stage, 'PROSPECT');
+    assert.equal(record.stage, 'SERIOUS_PLAYER');
+    assert.ok(turns >= 8 && turns <= 25, `the third stage takes a while, not a whole season: ${turns} turns`);
+    process.env.LOUNGE_START_STAGE = '1';
+    assert.equal(relationship.relationshipFromRow(config, null).stage, 'PROSPECT', 'LOUNGE_START_STAGE=1 is the first stage');
   } finally {
     if (before === undefined) delete process.env.LOUNGE_START_STAGE; else process.env.LOUNGE_START_STAGE = before;
   }
+});
+
+test('how well the two know each other comes from what they really said, not from the stage (2026-11-30)', () => {
+  const config = configs.velvet ?? Object.values(configs)[0];
+  const stages = config.stages.filter(stage => stage.enabled !== false);
+  const told = record => relationship.relationshipPromptContext(record, config, initialMood(config)).acquaintance;
+  const fresh = { ...relationship.createRelationship(config), stage: stages[3].id };
+  assert.match(told(fresh), /오늘 처음 만났다/, 'even at the closest stage a first meeting is a first meeting');
+  assert.match(told(fresh), /지어내지 않는다/);
+  assert.match(told({ ...fresh, turnCount: 20 }), /만난 지 얼마 안 됐다/);
+  assert.match(told({ ...fresh, turnCount: 5, memories: [{ summary: '비 오는 날 같은 우산' }] }), /만난 지 얼마 안 됐다/, 'a kept memory ends the first meeting');
+  assert.equal(told({ ...fresh, turnCount: 60 }), undefined, 'a long acquaintance is told nothing more');
+  assert.match(readFileSync(new URL('../src/lib/loungeCharacters.ts', import.meta.url), 'utf8'), /relationship\.acquaintance가 있으면 그것을 따른다/);
 });
 
 test('everything opens at the third stage (2026-11-30): the turn is told the closest stage, the record stays where it is', () => {
@@ -748,7 +761,6 @@ test('everything opens at the third stage (2026-11-30): the turn is told the clo
       relationship.relationshipAsTold(config, third);
       assert.equal(third.stage, stages[2].id, 'the record itself is not changed');
     }
-    assert.equal(relationship.relationshipFromRow(configs.closer, null).stage, 'PROSPECT', 'a new relationship starts at the first stage');
     const api = readFileSync(new URL('../api/lounge.ts', import.meta.url), 'utf8');
     assert.match(api, /relationshipPromptContext\(relationshipAsTold\(relationship\.config, relationship\.record\)/, 'the prompt is told the opened stage');
     assert.match(api, /enabledStages\.indexOf\(relationshipAsTold\(relationship\.config, relationship\.record\)\.stage\)/, 'so are the turn conditions, adult mode and the stories');
