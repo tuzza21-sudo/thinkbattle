@@ -34,6 +34,12 @@ export const relationshipSettings = {
   memoryTurningPoint: 0.8,
   memoryLimit: 12,
   recentEventLimit: 30,
+  /**
+   * Where every relationship starts, and the lowest it falls back to (2026-11-30, by the owner: to draw the first members,
+   * the talk starts warm): the third stage. Its scores start halfway to the closest stage, so that comes soon. The server's
+   * LOUNGE_START_STAGE (1-4) sets another one without a release; 1 is the old way (from the first stage, no floor).
+   */
+  startStage: 3,
 } as const;
 
 const severityRank: Record<EventSeverity, number> = { normal: 0, meaningful: 1, strong: 2, severe: 3 };
@@ -61,6 +67,35 @@ export function createClosestRelationship(config: RelationshipConfig): Relations
   for (const [metric, value] of Object.entries(stage.enter.min ?? {})) scores[metric] = clampScore((value ?? 0) + 6);
   for (const [metric, value] of Object.entries(stage.enter.max ?? {})) scores[metric] = Math.min(scores[metric], clampScore((value ?? 100) - 1));
   return { ...fresh, scores, stage: stage.id };
+}
+
+/** The start stage's place among the enabled stages (the last one for a character with fewer stages). */
+export function relationshipStartIndex(config: RelationshipConfig) {
+  const set = Number((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.LOUNGE_START_STAGE);
+  const stage = Number.isInteger(set) && set >= 1 && set <= 4 ? set : relationshipSettings.startStage;
+  return Math.max(0, Math.min(stage - 1, enabledStages(config).length - 1));
+}
+/** The scores a record starts with at the start stage: halfway between its line and the next stage's, never below its line plus a margin. */
+function startScores(config: RelationshipConfig, scores: Scores): Scores {
+  const stages = enabledStages(config), index = relationshipStartIndex(config), stage = stages[index], next = stages[index + 1];
+  const lifted = { ...scores };
+  for (const [metric, value] of Object.entries(stage.enter.min ?? {})) {
+    const line = value ?? 0, ahead = next?.enter.min?.[metric];
+    const target = typeof ahead === 'number' ? Math.max(line + 6, Math.min(ahead - 1, Math.round((line + ahead) / 2))) : line + 6;
+    lifted[metric] = Math.max(lifted[metric] ?? 0, clampScore(target));
+  }
+  for (const [metric, value] of Object.entries(stage.enter.max ?? {})) lifted[metric] = Math.min(lifted[metric], clampScore((value ?? 100) - 1));
+  return lifted;
+}
+/** A new relationship, at the start stage (see relationshipSettings.startStageIndex). */
+export function createStartRelationship(config: RelationshipConfig): RelationshipRecord {
+  return liftToStartStage(config, createRelationship(config));
+}
+/** A record below the start stage (every relationship saved before 2026-11-30 that had not reached it) is raised to it. */
+export function liftToStartStage(config: RelationshipConfig, record: RelationshipRecord): RelationshipRecord {
+  const stages = enabledStages(config), index = relationshipStartIndex(config);
+  if (index === 0 || Math.max(0, stages.findIndex(stage => stage.id === record.stage)) >= index) return record;
+  return { ...record, stage: stages[index].id, scores: startScores(config, record.scores), pending: { direction: null, turns: 0 } };
 }
 
 export function createRelationship(config: RelationshipConfig): RelationshipRecord {
@@ -222,7 +257,9 @@ export function evaluateStage(config: RelationshipConfig, record: RelationshipRe
   let index = Math.max(0, stages.findIndex(stage => stage.id === record.stage));
   let pending = { ...record.pending };
   let change: TurnLog['stageChange'] = null;
-  const holds = (i: number) => i === 0 || meets(scores, holdCondition(config, i));
+  // A relationship at the start stage or above never falls below it (2026-11-30); one below it (a record not lifted) as before.
+  const floor = index >= relationshipStartIndex(config) ? relationshipStartIndex(config) : 0;
+  const holds = (i: number) => i <= floor || meets(scores, holdCondition(config, i));
   const keeps = (i: number) => holds(i);
   if (!keeps(index)) {
     if (severe) {

@@ -1,4 +1,4 @@
-import { createClosestRelationship, restoreRelationship } from './engine.js';
+import { createClosestRelationship, createStartRelationship, liftToStartStage, restoreRelationship } from './engine.js';
 import { moodKeys, type Mood, type RelationshipConfig, type RelationshipRecord } from './types.js';
 
 /** A row of `voice_lounge_relationships`. */
@@ -16,11 +16,12 @@ export function startsAtClosestStage(user: { id?: string; email?: string } | und
 }
 
 export function relationshipFromRow(config: RelationshipConfig, row?: RelationshipRow | null, options: { closest?: boolean } = {}): RelationshipRecord {
-  if (!row) return options.closest ? createClosestRelationship(config) : restoreRelationship(config, null);
-  return restoreRelationship(config, {
+  // A new relationship starts at the start stage, and one saved below it is raised to it (2026-11-30, engine.ts startStageIndex).
+  if (!row) return options.closest ? createClosestRelationship(config) : createStartRelationship(config);
+  return liftToStartStage(config, restoreRelationship(config, {
     scores: row.scores, stage: row.stage, pending: row.pending, recentEvents: row.recent_events, memories: row.memories,
     meaningfulTurns: row.meaningful_turns, turnCount: row.turn_count, lastInteractionAt: row.last_interaction_at, version: row.version,
-  });
+  }));
 }
 
 /** The state argument of `save_voice_lounge_relationship`. */
