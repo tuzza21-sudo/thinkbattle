@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { loadTs } from './lounge-ts-loader.mjs';
-// These tests describe relationships from the first stage; the live start stage (3 since 2026-11-30) has its own tests.
-process.env.LOUNGE_START_STAGE ??= '1';
+// These tests describe each stage as it is told (closest at 4); the live open stage (3 since 2026-11-30) has its own tests.
+process.env.LOUNGE_OPEN_STAGE ??= '4';
 
 const relationship = loadTs(fileURLToPath(new URL('../src/lib/relationship/index.ts', import.meta.url)));
 const { relationshipResponseInstructions, relationshipResponseInstructionsFor, relationshipConfigs: configs, createRelationship, processTurn, initialMood, describeRelationship, validateRelationshipConfig, applyDecay, relationshipPromptContext, parseDetectedEvents } = relationship;
@@ -694,9 +695,9 @@ test('a beta account that tests the closest stage starts every character there, 
   assert.equal(relationship.startsAtClosestStage(undefined), false);
 });
 
-test('every relationship starts at the third stage, halfway to the closest, and never falls below it (2026-11-30)', () => {
+test('LOUNGE_START_STAGE=3 starts every relationship at the third stage, halfway to the closest, never below it (PR #326); unset, the first stage', () => {
   const before = process.env.LOUNGE_START_STAGE;
-  delete process.env.LOUNGE_START_STAGE;
+  process.env.LOUNGE_START_STAGE = '3';
   try {
     for (const config of Object.values(configs)) {
       const stages = config.stages.filter(stage => stage.enabled !== false), third = stages[2], closest = stages[3];
@@ -725,10 +726,36 @@ test('every relationship starts at the third stage, halfway to the closest, and 
     }
     assert.equal(record.stage, 'PARTNER');
     assert.ok(turns <= 15, `the closest stage comes soon: ${turns} turns`);
-    // LOUNGE_START_STAGE=1 brings back the old start.
-    process.env.LOUNGE_START_STAGE = '1';
+    // Unset (the live default since 2026-11-30, by the owner), a relationship starts at the first stage again.
+    delete process.env.LOUNGE_START_STAGE;
     assert.equal(relationship.relationshipFromRow(config, null).stage, 'PROSPECT');
   } finally {
     if (before === undefined) delete process.env.LOUNGE_START_STAGE; else process.env.LOUNGE_START_STAGE = before;
+  }
+});
+
+test('everything opens at the third stage (2026-11-30): the turn is told the closest stage, the record stays where it is', () => {
+  const before = process.env.LOUNGE_OPEN_STAGE;
+  delete process.env.LOUNGE_OPEN_STAGE;
+  try {
+    for (const config of Object.values(configs)) {
+      const stages = config.stages.filter(stage => stage.enabled !== false);
+      const at = index => ({ ...relationship.createRelationship(config), stage: stages[index].id });
+      assert.equal(relationship.relationshipAsTold(config, at(0)).stage, stages[0].id, `${config.characterId}: the first stage is told as it is`);
+      assert.equal(relationship.relationshipAsTold(config, at(1)).stage, stages[1].id);
+      assert.equal(relationship.relationshipAsTold(config, at(2)).stage, stages[stages.length - 1].id, `${config.characterId}: the third stage is told the closest`);
+      const third = at(2);
+      relationship.relationshipAsTold(config, third);
+      assert.equal(third.stage, stages[2].id, 'the record itself is not changed');
+    }
+    assert.equal(relationship.relationshipFromRow(configs.closer, null).stage, 'PROSPECT', 'a new relationship starts at the first stage');
+    const api = readFileSync(new URL('../api/lounge.ts', import.meta.url), 'utf8');
+    assert.match(api, /relationshipPromptContext\(relationshipAsTold\(relationship\.config, relationship\.record\)/, 'the prompt is told the opened stage');
+    assert.match(api, /enabledStages\.indexOf\(relationshipAsTold\(relationship\.config, relationship\.record\)\.stage\)/, 'so are the turn conditions, adult mode and the stories');
+    process.env.LOUNGE_OPEN_STAGE = '4';
+    const config = configs.closer, stages = config.stages.filter(stage => stage.enabled !== false);
+    assert.equal(relationship.relationshipAsTold(config, { ...relationship.createRelationship(config), stage: stages[2].id }).stage, stages[2].id, 'LOUNGE_OPEN_STAGE=4 is the old way');
+  } finally {
+    if (before === undefined) delete process.env.LOUNGE_OPEN_STAGE; else process.env.LOUNGE_OPEN_STAGE = before;
   }
 });

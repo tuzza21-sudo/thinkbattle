@@ -6,8 +6,8 @@ import { filmCard, filmMaterial, filmSource, filmStudyFixture } from './lounge-f
 import { fileURLToPath } from 'node:url';
 import { loadTs } from './lounge-ts-loader.mjs';
 import { createRequire } from 'node:module';
-// These tests describe relationships from the first stage; the live start stage (3 since 2026-11-30) has its own tests.
-process.env.LOUNGE_START_STAGE ??= '1';
+// These tests describe each stage as it is told (closest at 4); the live open stage (3 since 2026-11-30) has its own tests.
+process.env.LOUNGE_OPEN_STAGE ??= '4';
 // These tests also cover the characters taken off the site (이한결, 2026-11-30): their code stays for the old rooms.
 process.env.LOUNGE_WITHDRAWN_HOSTS ??= '';
 const compile = (path, require = () => {}) => {
