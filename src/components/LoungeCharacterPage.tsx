@@ -2,7 +2,7 @@ import { useState, type CSSProperties } from 'react';
 import { ArrowLeft, ChevronDown, Heart, LoaderCircle, MessageCircle, Pencil, Send, ShieldCheck, Trash2, Users, X } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { AppUser } from '../types';
-import { getLoungeHost, isLoungeCustomCharacterId, loungeCharacterProfiles, loungeHosts } from '../lib/lounge';
+import { getLoungeHost, isLoungeCustomCharacterId, isLoungeWithdrawnHost, loungeCharacterProfiles, loungeListedHosts } from '../lib/lounge';
 import { getLoungeCharacter, koreanSubject, koreanWith, loungeCharacters } from '../lib/loungeCharacters';
 import { defaultEventEffects, metricName, relationshipConfigs, type RelationshipConfig, type RelationshipEventType } from '../lib/relationship';
 import { setLoungeCustomStatus, startLoungeCustomChat } from '../lib/loungeApi';
@@ -66,7 +66,7 @@ export function LoungeCharacterPage({ id, user }: { id: string; user: AppUser | 
   const scenarios = useLoungeScenarios(id);
   if (custom.missing) return <main className="lounge-join-gate"><Users size={40} /><h1>찾을 수 없는 인물이에요</h1><p>만든 사람이 지웠거나 공개되지 않은 캐릭터예요.</p><Link to="/">라운지로 돌아가기</Link></main>;
   if (!custom.ready) return <main className="lounge-join-gate"><LoaderCircle size={32} className="lounge-spin" /><h1>인물을 불러오는 중…</h1></main>;
-  const character = getLoungeCharacter(id);
+  const character = isLoungeWithdrawnHost(id) ? undefined : getLoungeCharacter(id);
   if (!character) return <main className="lounge-join-gate"><Users size={40} /><h1>찾을 수 없는 인물이에요</h1><Link to="/">라운지로 돌아가기</Link></main>;
   const host = getLoungeHost(character.id);
   const night = character.id === 'velvet';
@@ -82,7 +82,7 @@ export function LoungeCharacterPage({ id, user }: { id: string; user: AppUser | 
   return <main className={`lounge-character ${night ? 'night' : ''}`} style={{ '--character-accent': host.color } as CSSProperties}>
     <nav className="lounge-character-nav" aria-label="라운지의 인물들">
       <Link to="/" className="lounge-character-back"><ArrowLeft size={15} /> 사석</Link>
-      {!made && <div>{loungeHosts.map(item => <Link key={item.id} to={`/lounge/characters/${item.id}`} aria-current={item.id === character.id ? 'page' : undefined} aria-label={`${nameOf(item.id)} · ${item.name}`} title={`${nameOf(item.id)} · ${item.name}`}><LoungeHostPortrait hostId={item.id} /></Link>)}</div>}
+      {!made && <div>{loungeListedHosts.map(item => <Link key={item.id} to={`/lounge/characters/${item.id}`} aria-current={item.id === character.id ? 'page' : undefined} aria-label={`${nameOf(item.id)} · ${item.name}`} title={`${nameOf(item.id)} · ${item.name}`}><LoungeHostPortrait hostId={item.id} /></Link>)}</div>}
     </nav>
 
     <section className="lounge-character-hero">

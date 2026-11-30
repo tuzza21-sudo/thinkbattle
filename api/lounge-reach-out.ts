@@ -1,4 +1,4 @@
-import { loungeCharacters } from '../src/lib/loungeCharacters';
+import { loungeListedCharacters as loungeCharacters } from '../src/lib/loungeCharacters';
 import { loungeHosts } from '../src/lib/lounge';
 import { cleanReachOutLine, reachOutHourAllowed, reachOutInstructions, reachOutPolicyFor, reachOutQualifies, reachedOutToday } from '../src/lib/loungeReachOut';
 import { firebaseAccessToken, readServiceAccount, sendPushToToken } from '../src/lib/pushServer';

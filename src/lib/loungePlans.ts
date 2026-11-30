@@ -7,7 +7,7 @@
 export type LoungePlanId = 'plus' | 'pro';
 export type LoungePlanTerm = 'month' | 'year';
 
-export type LoungePlan = { id: LoungePlanId; term: LoungePlanTerm; key: string; name: string; price: number; tagline: string; featured?: boolean; badge?: string; perMonth?: string; features: string[] };
+export type LoungePlan = { id: LoungePlanId; term: LoungePlanTerm; key: string; name: string; price: number; tagline: string; featured?: boolean; badge?: string; perMonth?: string; period?: string; features: string[] };
 
 /** Chats a day and the number of 사석 (characters a member has a conversation with) the plans promise on the page. */
 export const loungeFreeDailyChats = 20;
@@ -16,13 +16,14 @@ export const loungeChatLimits = { free: 2, plus: 10 } as const;
 /** The plan every member has: shown on the left of the plans; nothing to buy. */
 export const loungeFreePlan = {
   name: '무료', price: 0, tagline: '가볍게 이야기를 시작해 보고 싶다면',
-  features: [`일 채팅 ${loungeFreeDailyChats}회`, `사석 ${loungeChatLimits.free}개까지`, '이한결 사주 일 1회 제공'],
+  features: [`일 채팅 ${loungeFreeDailyChats}회`, `사석 ${loungeChatLimits.free}개까지`],
 };
 
-const proFeatures = ['음성 통화 월 100분', '채팅 무제한', `사석 ${loungeChatLimits.plus}개까지`, '이한결 무속인의 타로(카드점)·사주 등 운명 상담 포함', '유저와의 대화 맥락 장기기억 유지 기능', '나만의 캐릭터 제작 기능', '내 페르소나 설정(서사 포함) 최대 3,000자', '이미지 전송 월 30장(캐릭터가 보낸 사진·직접 만든 사진 포함)', '새 캐릭터와 기능 먼저 만나기', '자율형 능동 에이전트형 캐릭터 (준비중)'];
+const proFeatures = ['음성 통화 월 100분', '채팅 무제한', `사석 ${loungeChatLimits.plus}개까지`, '유저와의 대화 맥락 장기기억 유지 기능', '나만의 캐릭터 제작 기능', '내 페르소나 설정(서사 포함) 최대 3,000자', '이미지 전송 월 30장(캐릭터가 보낸 사진·직접 만든 사진 포함)', '새 캐릭터와 기능 먼저 만나기', '자율형 능동 에이전트형 캐릭터 (준비중)'];
 
 export const loungePlans: LoungePlan[] = [
-  { id: 'pro', term: 'month', key: 'pro-month', name: 'Plus 월간', price: 20_000, tagline: '더 길게, 더 깊게 이야기하고 싶다면', features: proFeatures },
+  // Named as one month of use (2026-11-30, by the owner): a pass, not a subscription, so the card says what one payment buys.
+  { id: 'pro', term: 'month', key: 'pro-month', name: 'Plus 1개월 이용권', price: 20_000, tagline: '더 길게, 더 깊게 이야기하고 싶다면', period: '결제한 날부터 1개월 이용 · 자동 결제 없음', features: proFeatures },
   // The yearly pass (150,000원) is off sale (2026-11-26, by the owner): selling a year ahead needs a prepayment guarantee
   // insurance first. Orders already paid by the year keep their SY prefix and receipt name.
 ];

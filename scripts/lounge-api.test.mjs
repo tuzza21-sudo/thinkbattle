@@ -8,6 +8,8 @@ import { loadTs } from './lounge-ts-loader.mjs';
 import { createRequire } from 'node:module';
 // These tests describe relationships from the first stage; the live start stage (3 since 2026-11-30) has its own tests.
 process.env.LOUNGE_START_STAGE ??= '1';
+// These tests also cover the characters taken off the site (이한결, 2026-11-30): their code stays for the old rooms.
+process.env.LOUNGE_WITHDRAWN_HOSTS ??= '';
 const compile = (path, require = () => {}) => {
   const exports = {};
   new Function('exports', 'require', ts.transpileModule(readFileSync(new URL(path, import.meta.url), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.CommonJS } }).outputText)(exports, require);
@@ -5229,14 +5231,33 @@ test('the lounge tab for conversations is called 사석, its page 대화중인 �
 });
 
 test('the plans page: Pro is named Plus, the free plan has 20 chats a day and 2 사석, Plus has 10 사석 (2026-11-17)', () => {
-  assert.deepEqual(plansLib.loungeFreePlan.features, ['일 채팅 20회', '사석 2개까지', '이한결 사주 일 1회 제공']);
-  assert.deepEqual(plansLib.loungePlans.map(plan => plan.name), ['Plus 월간'], 'the yearly pass is off sale (2026-11-26)');
+  assert.deepEqual(plansLib.loungeFreePlan.features, ['일 채팅 20회', '사석 2개까지'], '이한결 is off the site (2026-11-30)');
+  for (const plan of plansLib.loungePlans) assert.ok(!plan.features.some(feature => /이한결|타로|사주/.test(feature)), 'no fortune telling is sold');
+  assert.deepEqual(plansLib.loungePlans.map(plan => plan.name), ['Plus 1개월 이용권'], 'the yearly pass is off sale (2026-11-26); the card names one month of use (2026-11-30)');
   assert.deepEqual(plansLib.loungePlans.map(plan => plan.id), ['pro'], 'the id stays: the database knows it by that');
   assert.equal(plansLib.getLoungePlan('pro', 'year'), undefined);
   for (const plan of plansLib.loungePlans) assert.ok(plan.features.includes('사석 10개까지') && plan.features.includes('채팅 무제한'));
   assert.equal(plansLib.loungePlanReceiptName('pro', 'SS123'), 'Plus 1개월 이용권');
   assert.equal(plansLib.loungePlanReceiptName('plus', 'SY123'), 'Plus 1년 이용권');
   assert.equal(plansLib.loungePlanGoodName(plansLib.loungePlans[0]), '사석 Plus 1개월 이용권');
+});
+
+test('이한결 is taken off the site (2026-11-30): no list, page, search page or chat shows him, and the server answers no turn', () => {
+  const read = name => readFileSync(new URL(name, import.meta.url), 'utf8');
+  assert.ok(lounge.loungeWithdrawnHostIds.includes('shaman'));
+  assert.ok(!lounge.isLoungeWithdrawnHost('shaman'), 'LOUNGE_WITHDRAWN_HOSTS (empty here) replaces the list');
+  process.env.LOUNGE_WITHDRAWN_HOSTS = 'shaman, poker';
+  try { assert.ok(lounge.isLoungeWithdrawnHost('poker') && lounge.isLoungeWithdrawnHost('shaman') && !lounge.isLoungeWithdrawnHost('closer')); }
+  finally { process.env.LOUNGE_WITHDRAWN_HOSTS = ''; }
+  assert.ok(!lounge.loungeLobbyCastOrder.includes('shaman'));
+  for (const file of ['../src/components/LoungeSpaces.tsx', '../src/components/LoungeIntroduction.tsx', '../src/components/SeoGuidePage.tsx', '../src/lib/seo.ts', '../src/lib/seoContent.ts', '../scripts/seo-build.mjs', '../api/lounge-reach-out.ts'])
+    assert.match(read(file), /loungeListedCharacters as loungeCharacters|loungeListedCharacters: loungeCharacters/, file);
+  assert.match(read('../src/lib/loungeApi.ts'), /list_my_lounge_chats', \{\}\)\)\.filter\(chat => !isLoungeWithdrawnHost\(chat\.character_id\)\)/);
+  assert.match(read('../src/components/LoungeCharacterPage.tsx'), /isLoungeWithdrawnHost\(id\) \? undefined/);
+  assert.match(read('../src/components/LoungePage.tsx'), /isLoungeWithdrawnHost\(room\.host_persona\)\) return/);
+  assert.match(read('../api/lounge.ts'), /isLoungeWithdrawnHost\(room\.host_persona\)\) throw new LoungeUpstreamError\('지금은 만날 수 없는 캐릭터예요\.', 410/);
+  assert.doesNotMatch(read('../src/components/LegalPage.tsx'), /연간|150,000|annual|by the year/);
+  assert.doesNotMatch(read('../src/components/LoungePricing.tsx'), /연간/);
 });
 
 test('the sidebar folds into a rail and unfolds again; the page beside it fills its column so the row arrows stay on screen (2026-11-17)', () => {

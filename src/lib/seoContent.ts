@@ -1,4 +1,4 @@
-import { loungeCharacters, type LoungeCharacter } from './loungeCharacters';
+import { loungeListedCharacters as loungeCharacters, type LoungeCharacter } from './loungeCharacters';
 import { loungeHosts } from './lounge';
 import { loungeCallMinutes, loungeFreePlan, loungePhotoMonthly, loungePlans } from './loungePlans';
 
@@ -41,7 +41,7 @@ export const seoGuides: readonly SeoGuide[] = [
         heading: 'AI 컴패니언이란 무엇인가요',
         paragraphs: [
           'AI 컴패니언은 정보를 찾아 주는 AI 비서와 달리, 대화 상대가 되어 주는 AI입니다. 하루 이야기를 나누고, 고민을 들어 주고, 때로는 설레는 이야기의 주인공이 되게 해 주는 것이 목적이에요.',
-          '사석의 컴패니언은 직업과 과거, 말투와 버릇이 있는 캐릭터입니다. 영화감독, 편집자, 반도체 엔지니어, 협상가, 기자, 무속인처럼 각자 사는 세계가 달라서 대화의 결도 매번 다릅니다.',
+          '사석의 컴패니언은 직업과 과거, 말투와 버릇이 있는 캐릭터입니다. 영화감독, 편집자, 반도체 엔지니어, 협상가, 기자처럼 각자 사는 세계가 달라서 대화의 결도 매번 다릅니다.',
         ],
       },
       {

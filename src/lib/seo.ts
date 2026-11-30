@@ -1,4 +1,4 @@
-import { loungeCharacters } from './loungeCharacters';
+import { loungeListedCharacters as loungeCharacters } from './loungeCharacters';
 import { loungeFreePlan, loungePlans } from './loungePlans';
 import {
   SEO_BRAND, SEO_COMPANY, SEO_EMAIL, SEO_ORIGIN, seoCharacterPage, seoCharacterPortrait, seoGuideByPath, seoGuides, seoHome, seoHomeFaq,

@@ -1,6 +1,6 @@
 import { loungeDiplomatCharacter } from './loungeDiplomat.js';
 import type { LoungeHostId, LoungeThemeId } from './lounge';
-import { formatLoungeNarration } from './lounge.js';
+import { formatLoungeNarration, isLoungeWithdrawnHost } from './lounge.js';
 import type { RelationshipEventType } from './relationship/events';
 
 /**
@@ -3382,6 +3382,8 @@ export const loungeCharacters: readonly LoungeCharacter[] = [
     specialToMe: '같이 고른 마을과 함께 먹은 음식이 쌓이면서, 미오도 이 사람에게는 원고와 고향 이야기를 꺼내고 다음 목적지를 같이 정하고 싶어진다.',
   },
 ];
+/** The characters the site shows: every one but those taken off (loungeWithdrawnHostIds), in the same order. */
+export const loungeListedCharacters: readonly LoungeCharacter[] = loungeCharacters.filter(character => !isLoungeWithdrawnHost(character.id));
 
 /**
  * Photos from each character's own day, always shown first in the page's gallery (2026-10-29). Drawn from the portraits

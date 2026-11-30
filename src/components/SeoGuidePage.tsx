@@ -1,6 +1,6 @@
 import { Coffee } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
-import { loungeCharacters } from '../lib/loungeCharacters';
+import { loungeListedCharacters as loungeCharacters } from '../lib/loungeCharacters';
 import { seoCharacterPortrait, seoGuideByPath, seoGuides, seoVirtualNotice } from '../lib/seoContent';
 import { LoungeBusinessFooter } from './LoungeBusinessFooter';
 import './SeoGuidePage.css';

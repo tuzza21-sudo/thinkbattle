@@ -6,7 +6,7 @@ import { loadTs } from './lounge-ts-loader.mjs';
 const source = path => fileURLToPath(new URL(`../src/lib/${path}`, import.meta.url));
 const seo = loadTs(source('seo.ts'));
 const content = loadTs(source('seoContent.ts'));
-const { loungeCharacters } = loadTs(source('loungeCharacters.ts'));
+const { loungeListedCharacters: loungeCharacters } = loadTs(source('loungeCharacters.ts'));
 const { loungePlans, loungeFreePlan } = loadTs(source('loungePlans.ts'));
 
 const { SEO_ORIGIN, SEO_COMPANY, SEO_EMAIL, seoGuides, seoHome, seoHomeFaq, seoVirtualNotice } = content;
