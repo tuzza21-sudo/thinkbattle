@@ -181,7 +181,7 @@ test('a companion sheet has a lens, distinct actions, stage limits and usable ev
       ids.add(event.id);
       if (event.repeatable) assert.ok(event.cooldown >= 6, `${id}: a repeatable event ${event.id} cools down`);
     }
-    // Shown, the examples carry their inner voices; hidden, the ones written for it and where the thought shows instead.
+    // Shown, the examples carry no inner voice (2026-11-30); hidden, the ones written for it and where the thought shows instead.
     const shown = loungeCompanionSheetPrompt(loungeCharacters.find(character => character.id === id), 'on');
     const hidden = loungeCompanionSheetPrompt(loungeCharacters.find(character => character.id === id), 'off');
     assert.match(shown, /속마음의 말투: /);
@@ -190,6 +190,7 @@ test('a companion sheet has a lens, distinct actions, stage limits and usable ev
     if (bible.innerVoice.offModeLeaks?.length) assert.match(hidden, /속마음은 대사와 행동에 이렇게 새어 나온다/);
     if (bible.fewShot?.length) {
       assert.ok(shown.includes(JSON.stringify(loungeFewShotTurn(bible.fewShot[0], 'on').text)));
+      assert.doesNotMatch(shown, /"inner_voice"/, `${id}: no example thought`);
       assert.ok(hidden.includes(JSON.stringify(loungeFewShotTurn(bible.fewShot[0], 'off').text)));
     }
   }
@@ -296,7 +297,7 @@ test('characters keep their own expression without shared question, action or in
   const messenger = loadTs(fileURLToPath(new URL('../src/lib/loungeMessenger.ts', import.meta.url)));
   for (const innerVoice of ['on', 'off']) {
     const rules = messenger.loungeCompanionRules({ innerVoice });
-    assert.doesNotMatch(rules, /1~4문장|40~280자|한 턴에 할 말은 하나|question_ending|inner_voice_rest|감각이 한 조각이라도/);
+    assert.doesNotMatch(rules, /1~4문장|40~280자|한 턴에 할 말은 하나|question_ending|감각이 한 조각이라도/);
     assert.match(rules, /자기 이야기는 질문받았을 때만 하는 것이 아니다/);
     assert.match(rules, /사용자의 행동·대사·감정·선택·동의를 대신 쓰지 않는다/);
     assert.match(rules, /명시적인 거절은 존중/);
@@ -305,9 +306,9 @@ test('characters keep their own expression without shared question, action or in
   const base = messenger.normalizeLoungeCompanionState(null, 'r');
   const shown = messenger.nextLoungeCompanionState({ state: base, decision: { progress: 'stay' }, turn: 10, reply: '주말에 뭐 하세요?', inner: '나도 같이 가고 싶은데.' });
   for (const turn of [11, 12, 13]) {
-    const conditions = messenger.loungeTurnConditions({ state: shown, turn, decision: { progress: 'stay' }, innerVoice: 'on', innerDue: false });
+    const conditions = messenger.loungeTurnConditions({ state: shown, turn, decision: { progress: 'stay' }, innerVoice: 'on' });
     assert.equal(conditions.avoid, undefined, 'history does not forbid another question or a recurring gesture');
-    assert.equal(conditions.inner_voice_rest, undefined, 'the previous thought does not silence this one');
+    assert.equal(conditions.inner_voice_rest, undefined, 'only the pacing (innerDue) rests the inner voice, not the history alone');
     assert.equal(conditions.exception_allowed, undefined);
   }
   assert.equal(shown.last_question_turn, 10, 'observations remain available as history');
@@ -356,6 +357,8 @@ test('the compact companion profile keeps canon and constraints while only eligi
       const examples = chars.loungeCompanionVoiceExamples(character, { stage, innerVoice: 'off', userText: '주말에 뭐 해요?', turn: 4 });
       assert.ok(examples.length <= 2);
       assert.ok(examples.every(item => item.stage <= stage && item.inner_voice === ''));
+      // Shown, the examples carry no thought (2026-11-30): theirs were kind and in nearly every one.
+      assert.ok(chars.loungeCompanionVoiceExamples(character, { stage, innerVoice: 'on', userText: '주말에 뭐 해요?', turn: 4 }).every(item => !('inner_voice' in item)), character.id);
     }
   }
   const dohyun = loungeCharacters.find(character => character.id === 'auditor');

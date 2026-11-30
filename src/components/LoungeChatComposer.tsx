@@ -6,25 +6,36 @@ const errorText = (error: unknown) => error instanceof Error ? error.message : '
 // Phones have no Shift key for a new line, so there Enter writes one and the button sends.
 const enterSends = () => typeof window === 'undefined' || !window.matchMedia('(pointer: coarse)').matches;
 
-/** A character's inner voice, below its reply (engine v4, 2026-11-02). */
-const LoungeInnerVoice = ({ text }: { text: string }) => <span className="lounge-inner-voice"><b>속마음</b>{text}</span>;
+/** A character's inner voice (engine v4, 2026-11-02): right after the line it gives away, or below an older reply. */
+const LoungeInnerVoice = ({ text, inside = false }: { text: string; inside?: boolean }) => <span className={`lounge-inner-voice${inside ? ' lounge-inner-voice-inside' : ''}`}><b>속마음</b>{text}</span>;
+type LoungeThought = { inner: string; at?: number };
 
 /**
  * Message text with `*actions*` set apart from what is said. A character's reply (`host`) also has its actions on
- * bracketed lines, and its inner voice below unless the member hides it (`innerVoice` false).
+ * bracketed lines, and its inner voice where it was placed (2026-11-30: right after the line it belongs to; an older
+ * reply's below it) unless the member hides it (`innerVoice` false). `thought` gives the inner voice of a reply typed out.
  */
-export function LoungeMessageText({ text, host = false, innerVoice = true, streaming = false, fresh = 0 }: { text: string; host?: boolean; innerVoice?: boolean; streaming?: boolean; fresh?: number }) {
-  const { reply, inner } = host ? splitLoungeInnerVoice(text) : { reply: text, inner: '' };
-  const parts = splitLoungeActions(reply, { parens: host, streaming: streaming || host });
+export function LoungeMessageText({ text, host = false, innerVoice = true, streaming = false, fresh = 0, thought }: { text: string; host?: boolean; innerVoice?: boolean; streaming?: boolean; fresh?: number; thought?: LoungeThought }) {
+  const saved = host ? splitLoungeInnerVoice(text) : { reply: text, inner: '' as string, at: undefined as number | undefined };
+  const { reply } = saved;
+  const { inner, at } = thought ?? saved;
+  const shown = Boolean(inner && innerVoice);
+  const cutAt = shown && at !== undefined && at < reply.length ? at : reply.length;
+  const head = cutAt < reply.length ? reply.slice(0, cutAt).trimEnd() : reply, tail = reply.slice(cutAt).replace(/^\s+/, '');
+  const options = { parens: host, streaming: streaming || host };
+  const headParts = splitLoungeActions(head, options), tailParts = tail ? splitLoungeActions(tail, options) : [];
+  const parts = [...headParts, ...tailParts];
   const freshAt = Math.max(0, parts.reduce((sum, part) => sum + part.text.length, 0) - fresh);
+  const render = (part: (typeof parts)[number], index: number) => {
+    const offset = parts.slice(0, index).reduce((sum, previous) => sum + previous.text.length, 0);
+    const cut = Math.max(0, Math.min(part.text.length, freshAt - offset));
+    const content = <>{part.text.slice(0, cut)}{cut < part.text.length && <span className="lounge-type-fresh">{part.text.slice(cut)}</span>}</>;
+    return part.action ? <em key={index} className="lounge-action-text">{content}</em> : <span key={index}>{content}</span>;
+  };
   return <>
-    {parts.map((part, index) => {
-      const offset = parts.slice(0, index).reduce((sum, previous) => sum + previous.text.length, 0);
-      const cut = Math.max(0, Math.min(part.text.length, freshAt - offset));
-      const content = <>{part.text.slice(0, cut)}{cut < part.text.length && <span className="lounge-type-fresh">{part.text.slice(cut)}</span>}</>;
-      return part.action ? <em key={index} className="lounge-action-text">{content}</em> : <span key={index}>{content}</span>;
-    })}
-    {inner && innerVoice && <LoungeInnerVoice text={inner} />}
+    {headParts.map((part, index) => render(part, index))}
+    {shown && <LoungeInnerVoice text={inner} inside={tailParts.length > 0} />}
+    {tailParts.map((part, index) => render(part, headParts.length + index))}
   </>;
 }
 
@@ -39,8 +50,8 @@ const typeStepMs = 28;
  * character; otherwise only text that continues the reply being typed is animated, and older messages show at once.
  */
 export function LoungeTypewriterText({ text: message, fromStart = false, innerVoice = true }: { text: string; fromStart?: boolean; innerVoice?: boolean }) {
-  // The reply is typed out; its inner voice shows once the reply is all there.
-  const { reply: text, inner } = splitLoungeInnerVoice(message);
+  // The reply is typed out; its inner voice shows once the typing has passed the line it follows (or the whole reply).
+  const { reply: text, inner, at } = splitLoungeInnerVoice(message);
   const [shown, setShown] = useState(() => {
     const continues = typing.shown > 0 && text.startsWith(typing.text.slice(0, typing.shown));
     return continues ? Math.min(typing.shown, text.length) : fromStart ? 0 : text.length;
@@ -58,10 +69,10 @@ export function LoungeTypewriterText({ text: message, fromStart = false, innerVo
     return () => clearInterval(timer);
   }, [text, shown]);
   const visible = text.slice(0, shown);
+  const thoughtShown = Boolean(inner) && shown >= (at ?? text.length);
   return <>
-    <LoungeMessageText text={visible} host innerVoice={false} streaming={shown < text.length} fresh={shown < text.length ? 3 : 0} />
+    <LoungeMessageText text={visible} host innerVoice={innerVoice && thoughtShown} thought={thoughtShown ? { inner, at } : undefined} streaming={shown < text.length} fresh={shown < text.length ? 3 : 0} />
     {shown < text.length && <span className="lounge-type-caret" aria-hidden="true" />}
-    {shown >= text.length && inner && innerVoice && <LoungeInnerVoice text={inner} />}
   </>;
 }
 
