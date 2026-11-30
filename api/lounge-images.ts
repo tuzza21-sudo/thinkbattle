@@ -8,7 +8,7 @@ import { loungeCustomPortraitUrl, registerLoungeCustomCharacterRow, type LoungeC
 import { getLoungeCharacter, loungeCharacters, loungePersonaPrompt } from '../src/lib/loungeCharacters.js';
 import { cleanSceneName, loungeBackgroundRequestKey, loungeSceneDailyTotal, loungeSceneImagePath, loungeSceneLibraryTarget, sceneLibraryLine, shortlistSceneBackgrounds, type SceneLibraryRow } from '../src/lib/loungePhotos.js';
 import { type LoungeImageModel, loungeBackgroundDaily, loungeBackgroundImagePrompt, loungeBackgroundSize, loungePhotoBuckets, loungeSceneDaily, loungeSceneFromMemory, loungeSceneKey, loungeSceneMatchInstructions, loungeSceneMatchSchema, readLoungeSceneMatch, loungePhotoImagePrompt, loungePhotoModel, loungePhotoNow, loungePhotoReferences, loungePhotoSceneInstructions, loungePhotoSceneSchema, loungePhotoSize, readLoungePhotoScene } from '../src/lib/loungePhotos.js';
-import { applyDecay, getRelationshipConfig, relationshipFromRow, speechLevel, type RelationshipRow } from '../src/lib/relationship/index.js';
+import { applyDecay, relationshipAsTold, getRelationshipConfig, relationshipFromRow, speechLevel, type RelationshipRow } from '../src/lib/relationship/index.js';
 
 /**
  * Character photos (a Node function: a photo takes 20 to 60 seconds).
@@ -165,7 +165,9 @@ async function memberPhoto(context: Context, authorization: string, anon: string
     const recent = messagesResponse.ok ? (await messagesResponse.json() as Array<{ kind: string; text: string }>).reverse().map(message => ({ speaker: message.kind === 'host' ? '나' : '상대', text: message.text.slice(0, 300) })) : [];
     const config = getRelationshipConfig(characterId);
     const rows = relationshipResponse?.ok ? await relationshipResponse.json() as RelationshipRow[] : [];
-    const record = config ? applyDecay(relationshipFromRow(config, rows[0]), config, new Date()) : undefined;
+    const stored = config ? applyDecay(relationshipFromRow(config, rows[0]), config, new Date()) : undefined;
+    // From the open stage on, the photo is taken as at the closest stage, as the chat is told (relationshipAsTold).
+    const record = config && stored ? relationshipAsTold(config, stored) : undefined;
     const stage = config && record ? config.stages.find(item => item.id === record.stage) ?? config.stages[0] : undefined;
     const scene = await writeScene(context, characterId, 'chat', {
       now: loungePhotoNow(), request: request || '지금 무엇을 하고 있는지 보여 주는 사진', recent,

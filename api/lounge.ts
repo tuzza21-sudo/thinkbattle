@@ -28,7 +28,7 @@ import { fetchLoungeFilmMaterials, isLoungeFilmTopic, limitedLoungeFilmStudy, lo
 import { loungeTopicSuggestionInstructions, loungeTopicSuggestionSchema, readLoungeTopicSuggestions } from '../src/lib/loungeTopics';
 import { loungeReplyInstructions, loungeReplySchema, readLoungeReplies } from '../src/lib/loungeReplies';
 import { loungeSessionPrompt, loungeSessionStagesForTopic, type LoungeSession } from '../src/lib/loungeSession';
-import { applyDecay, describeRelationship, describeTurnChange, getRelationshipConfig, moodFromRoom, processTurn, relationshipEventInstructionsFor, relationshipEventsSchema, relationshipFromRow, startsAtClosestStage, relationshipAdultModeText, relationshipPromptContext, relationshipReplyInstructionsFor, relationshipResponseInstructionsFor, relationshipState, longMemoryInstructions, longMemoryUseInstructions, longMemoryWriteInstructions, longMemoryStoryUseInstructions, longMemoryStoryWriteInstructions, memoriesForView, memoryEmbeddingText, memoryKindLabels, memoryOpsSchema, normalizeMemoryOps, openingFollowUp, selectMemoriesForPrompt, relationshipRecentChanges, type MemoryRow, type RelationshipChange, type RelationshipRow, type RelationshipView } from '../src/lib/relationship';
+import { applyDecay, relationshipAsTold, describeRelationship, describeTurnChange, getRelationshipConfig, moodFromRoom, processTurn, relationshipEventInstructionsFor, relationshipEventsSchema, relationshipFromRow, startsAtClosestStage, relationshipAdultModeText, relationshipPromptContext, relationshipReplyInstructionsFor, relationshipResponseInstructionsFor, relationshipState, longMemoryInstructions, longMemoryUseInstructions, longMemoryWriteInstructions, longMemoryStoryUseInstructions, longMemoryStoryWriteInstructions, memoriesForView, memoryEmbeddingText, memoryKindLabels, memoryOpsSchema, normalizeMemoryOps, openingFollowUp, selectMemoriesForPrompt, relationshipRecentChanges, type MemoryRow, type RelationshipChange, type RelationshipRow, type RelationshipView } from '../src/lib/relationship';
 
 export const config = { runtime: 'edge' };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
@@ -1375,7 +1375,7 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
     })() : undefined;
     // Every consumer gets the same scenario-aware relationship: a contract date is not a new relationship proposal.
     const currentRelationshipContext = () => relationship
-      ? loungeScenarioRelationshipContext(relationshipPromptContext(relationship.record, relationship.config, relationship.mood), scenario, host.id)
+      ? loungeScenarioRelationshipContext(relationshipPromptContext(relationshipAsTold(relationship.config, relationship.record), relationship.config, relationship.mood), scenario, host.id)
       : undefined;
     // A one-to-one chat (engine v4, see loungeMessenger.ts): the two are together in one place, with a scene kept apart
     // from the summary and an inner voice apart from what is said.
@@ -1413,7 +1413,8 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
     const adultWhy = !relationship?.config.adultFlirtation ? 'character_without_it' : !solo || room.space_id ? 'not_one_to_one' : adultGate.reason ?? 'unknown';
     // The stage as the sheet counts it, from 1 (the first stage) to 4 (the closest).
     const enabledStages = relationship ? relationship.config.stages.filter(stage => stage.enabled !== false).map(stage => stage.id) : [];
-    const stageNumber = relationship ? Math.max(1, enabledStages.indexOf(relationship.record.stage) + 1) : undefined;
+    // From the open stage (3) on, the turn is told the closest (4): everything opens there; the stored record stays.
+    const stageNumber = relationship ? Math.max(1, enabledStages.indexOf(relationshipAsTold(relationship.config, relationship.record).stage) + 1) : undefined;
     const companionTurn = room.ai_turns ?? 0;
     // The analyzer reads facts and user intent. The character owns its reaction; a director is an explicit opt-in
     // (LOUNGE_DIRECTOR=on), never the default author of its psychology. Gemini omits direction as before.
@@ -1442,7 +1443,7 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
     // The model sees only the current episode; the room's copy of the story without its episodes is what it reads as scenario.
     const storyEpisodes = chat && (loungeStoryEpisodesOn || process.env.LOUNGE_STORY_EPISODES === 'on') && scenario?.episodes ? scenario.episodes : [];
     const storyState = storyEpisodes.length ? normalizeLoungeStoryState(room.story_state, storyEpisodes) : undefined;
-    const storyStageReached = storyState ? loungeStoryStageReached(storyEpisodes[storyState.episode], relationship ? relationship.config.stages.filter(stage => stage.enabled !== false).map(stage => stage.id) : [], relationship?.record.stage) : true;
+    const storyStageReached = storyState ? loungeStoryStageReached(storyEpisodes[storyState.episode], relationship ? relationship.config.stages.filter(stage => stage.enabled !== false).map(stage => stage.id) : [], relationship ? relationshipAsTold(relationship.config, relationship.record).stage : undefined) : true;
     const storyEpisode = storyState ? loungeStoryEpisodeContext(storyEpisodes, storyState, storyStageReached) : undefined;
     // A plotless one-to-one chat reads its story card's prologue only for the opening (2026-11-07; tightened 2026-11-12).
     // After the first reply the place and relationship stay, but the prologue's invitations/hooks are stubbed so the

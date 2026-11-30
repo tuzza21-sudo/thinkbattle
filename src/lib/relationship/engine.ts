@@ -35,11 +35,18 @@ export const relationshipSettings = {
   memoryLimit: 12,
   recentEventLimit: 30,
   /**
-   * Where every relationship starts, and the lowest it falls back to (2026-11-30, by the owner: to draw the first members,
-   * the talk starts warm): the third stage. Its scores start halfway to the closest stage, so that comes soon. The server's
-   * LOUNGE_START_STAGE (1-4) sets another one without a release; 1 is the old way (from the first stage, no floor).
+   * Where every relationship starts, and the lowest it falls back to: the first stage, as before (2026-11-30, by the owner:
+   * a stage-3 start made strangers talk as if they knew each other; the closeness opens at the third stage instead, see
+   * openStage). The server's LOUNGE_START_STAGE (1-4) sets another one without a release: above 1 the scores start
+   * halfway to the next stage and the record never falls below it.
    */
-  startStage: 3,
+  startStage: 1,
+  /**
+   * The stage from which everything is open (2026-11-30, by the owner: "3단계부터 다 열리게"): from it on the turn is told the
+   * closest stage (its lines, its touch and adult scene, its stories), while the record, the gauges and the next line stay
+   * where they are. LOUNGE_OPEN_STAGE (1-4) sets another one; 4 is the old way.
+   */
+  openStage: 3,
 } as const;
 
 const severityRank: Record<EventSeverity, number> = { normal: 0, meaningful: 1, strong: 2, severe: 3 };
@@ -74,6 +81,17 @@ export function relationshipStartIndex(config: RelationshipConfig) {
   const set = Number((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.LOUNGE_START_STAGE);
   const stage = Number.isInteger(set) && set >= 1 && set <= 4 ? set : relationshipSettings.startStage;
   return Math.max(0, Math.min(stage - 1, enabledStages(config).length - 1));
+}
+/** The open stage's place among the enabled stages (see relationshipSettings.openStage). */
+export function relationshipOpenIndex(config: RelationshipConfig) {
+  const set = Number((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.LOUNGE_OPEN_STAGE);
+  const stage = Number.isInteger(set) && set >= 1 && set <= 4 ? set : relationshipSettings.openStage;
+  return Math.max(0, Math.min(stage - 1, enabledStages(config).length - 1));
+}
+/** The record as the turn is told it: at the open stage or above, at the closest stage; the stored record never changes. */
+export function relationshipAsTold(config: RelationshipConfig, record: RelationshipRecord): RelationshipRecord {
+  const stages = enabledStages(config), index = stages.findIndex(stage => stage.id === record.stage), closest = stages[stages.length - 1];
+  return closest && index >= relationshipOpenIndex(config) && record.stage !== closest.id ? { ...record, stage: closest.id } : record;
 }
 /** The scores a record starts with at the start stage: halfway between its line and the next stage's, never below its line plus a margin. */
 function startScores(config: RelationshipConfig, scores: Scores): Scores {
