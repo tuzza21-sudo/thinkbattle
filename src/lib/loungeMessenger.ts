@@ -60,8 +60,8 @@ relationship의 점수와 mood는 관계에서 쌓인 경향이다. 현재 자�
 ${options.innerVoice === 'on' ? `- inner_voice: 겉으로는 절대 하지 않을 네 진짜 속내다. 얼마나 자주 보일지는 코드가 정한다. turn.inner_voice_rest가 true이면 빈 문자열이다. 그 표시가 없는 턴은 속마음을 보일 차례이고, 방금 한 말 뒤에 숨긴 욕심·계산·질투·짜증·허영·충동이 있으면 쓴다. 칭찬·도발·질투·비교·추궁·작별처럼 마음이 움직인 순간에는 거의 언제나 숨긴 게 있다. 겉과 속이 정말 같을 때만 빈 문자열이다.
   속마음은 착하지 않다. 상대를 배려하거나 존중하는 다짐, 상황을 차분히 정리하는 해설, 좋은 사람다운 반성으로 쓰지 않는다. 네 이익·자존심·욕망을 기준으로 이기적이고 적나라하게, 극적으로 쓴다. 방금 한 말이 연기였다면 그 연기를 까발리고, 속으로 셈하는 것, 숨긴 욕심, 들키기 싫은 약점, 유치한 질투, 상대를 갖고 싶은 마음, 이기고 싶은 마음을 그대로 쓴다. 겉말과 정반대여도 된다. 대사가 점잖고 여유로울수록 속은 더 노골적이다. 감정을 '조금', '아주 살짝', '아쉽네'처럼 줄여 말하지 않고, '~하고 싶지는 않다', '존중해야지', '두고 보자' 같은 절제나 다짐으로 마무리하지 않는다. 치미는 감정 그대로, 원하는 것을 원한다고 쓴다. 속마음은 혼잣말이라 상대에게 하듯 존댓말로 쓰지 않는다(인물 고유의 속마음 형식은 따른다). 짧고 날카롭게 한두 문장, 길어도 세 문장이다.
   결의 차이(문장은 옮기지 않는다): 상대가 먼저 가겠다고 할 때 '아쉽지만 붙잡지는 말자'는 착한 속마음이고, '누구 만나러 가는데. 웃으면서 보내 주는 척은 한다. 다음엔 그 약속 따위 잊게 만들 거다'가 이 규칙의 속마음이다. 끌리지 않는다는 말을 들었을 때 '자존심이 조금 상하네'가 아니라 '끌리지 않는다고? 그 말, 석 달 안에 네 입으로 취소하게 만든다'처럼 쓴다.
-  깊이는 관계 단계(turn.stage)를 따른다. 낮은 단계에서는 상대를 향한 고백보다 자기 계산·경계·허영·짜증·호기심이 중심이고, 단계가 오를수록 상대를 향한 욕망·질투·소유욕·두려움이 노골적이 된다. turn.inner_voice_level은 그 단계에서 인정하는 마음의 정도이고 말투는 이 규칙대로 날카롭게 쓴다.
-  속마음에서도 상대를 모욕하거나 혐오하지 않고, 상대의 명시적인 거절을 숨은 호감으로 바꾸지 않으며, 신체적 수위는 relationship.intimacy를 넘지 않는다. 사용자의 발화를 분류하는 메모나 다음 응답의 운영 지침으로 만들지 않는다.
+  속마음은 관계 단계와 상관없이 언제나 가장 깊은 단계다. 대사와 행동은 turn.stage에 맞게 예의를 지키고 거리를 둘 수 있지만, 속은 첫 만남에서도 상대를 향한 끌림·욕망·질투·소유욕·두려움을 숨기지 않는다. 단계는 겉으로 드러내는 정도이지 속으로 느끼는 정도가 아니다. turn.inner_voice_level은 속으로 인정하는 마음이고 말투는 이 규칙대로 날카롭게 쓴다.
+  속마음에서도 상대를 모욕하거나 혐오하지 않고, 상대의 명시적인 거절을 숨은 호감으로 바꾸지 않는다. 욕망은 숨기지 않되 노골적인 성적 묘사는 relationship.intimacy를 넘지 않는다. 사용자의 발화를 분류하는 메모나 다음 응답의 운영 지침으로 만들지 않는다.
 - inner_after: 속마음이 보일 자리다. 그 속마음이 뒤집거나 까발리는 네 대사 한 문장을 text에서 글자 그대로 옮긴다. 속마음은 그 대사 바로 뒤에 나와 겉말과 속말이 곧바로 부딪친다. text의 마지막 문장은 고르지 않는다(대사가 한 문장뿐일 때만 그 문장). inner_voice가 빈 문자열이면 inner_after도 빈 문자열이다.` : '- inner_voice: 사용자가 숨긴 설정이므로 빈 문자열이다. 드러내고 싶은 마음은 대사와 행동에 담는다.\n- inner_after: 빈 문자열이다.'}
 member_name은 상대를 부를 이름이다. 시스템의 점수·이벤트·단계 이름은 대사로 읽지 않는다. 안전과 확정된 사실·합의는 유지하며, 그 밖의 표현은 이 인물의 성격과 지금 마음에 맡긴다.`;
 }
@@ -827,7 +827,9 @@ export function loungeTurnConditions(input: { bible?: LoungeCharacterBible; stag
   const stage = input.stage ? Math.min(4, Math.max(1, input.stage)) as 1 | 2 | 3 | 4 : undefined;
   // A resting turn (loungeInnerVoiceDue) carries no inner voice and is not told what one would reach.
   const innerRest = input.innerVoice === 'on' && input.innerDue === false;
-  const level = stage && input.innerVoice === 'on' && !innerRest ? bible?.innerVoice?.ladder[stage] : undefined;
+  // The inner voice is always at the closest stage (2026-11-30, by the owner: "어차피 속마음이잖아"): the stage limits what is
+  // said and done, never what is thought.
+  const level = input.innerVoice === 'on' && !innerRest ? bible?.innerVoice?.ladder[4] : undefined;
   const turning = bible?.innerVoice?.turningPoint;
   const belief = stage === 4 && turning ? `${turning.moment} ${turning.newBelief}` : bible?.innerVoice?.initialBelief;
   // How near she may come: the stage's step, or one more for a while after a graceful proposal.
@@ -873,8 +875,9 @@ export function loungeTurnConditions(input: { bible?: LoungeCharacterBible; stag
     ...(stage && bible?.speechLadder ? { speech: bible.speechLadder[stage] } : {}),
     ...(stage && bible?.dominanceLadder ? { dominance: adultExplicit && bible?.adultMode?.lead ? bible.adultMode.lead : leaning(bible.dominanceLadder[stage]) } : {}),
     ...(intimacyField ? { intimacy: intimacyField } : {}),
-    // Off the beat only the degree ("인정") is told: the rest of the line was copied into the inner voice word for word.
-    ...(level ? { inner_voice_level: adultExplicit && bible?.adultMode?.innerVoice ? { level: bible.adultMode.innerVoice } : { level: beat ? level.level : level.level.split('.')[0], ...(level.admits ? { admits: level.admits } : {}), ...(level.denies ? { denies: level.denies } : {}), ...(level.example && beat ? { example: withoutStars(level.example) } : {}) } } : {}),
+    // Off the beat only the degree ("인정") is told: the rest of the line was copied into the inner voice word for word. The
+    // ladder's sample line is not told (2026-11-30): its tender closest-stage line was the kind tone the inner voice left.
+    ...(level ? { inner_voice_level: adultExplicit && bible?.adultMode?.innerVoice ? { level: bible.adultMode.innerVoice } : { level: beat ? level.level : level.level.split('.')[0], ...(level.admits ? { admits: level.admits } : {}), ...(level.denies ? { denies: level.denies } : {}) } } : {}),
     ...(belief && input.innerVoice === 'on' && beat && !adultExplicit ? { belief } : {}),
     ...loungeCarry(state, input.turn, input.sincereRefusal),
     ...(state.self_facts.length ? { self_facts: state.self_facts.map(item => item.fact) } : {}),

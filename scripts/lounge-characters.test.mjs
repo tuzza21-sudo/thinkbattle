@@ -256,11 +256,12 @@ test('every part of a companion sheet meant for the model reaches it', () => {
       ...bible.reactions.flatMap(item => [item.when, item.then]), ...bible.invariants, bible.growth,
       ...(bible.fewShot ?? []).flatMap(shot => [shot.user, loungeFewShotTurn(shot, 'on').text])].filter(Boolean);
     for (const text of parts) assert.ok(sent(prompt, text), `${character.id}: not sent: ${text.slice(0, 40)}`);
+    // The inner voice is at the closest stage at every stage (2026-11-30, by the owner): the stage limits what is said.
     for (const stage of [1, 2, 3, 4]) {
-      const level = bible.innerVoice.ladder[stage].level;
+      const level = bible.innerVoice.ladder[4].level;
       const at = turn => loungeTurnConditions({ bible, stage, state, turn, decision: { progress: 'stay' }, innerVoice: 'on' }).inner_voice_level.level;
-      assert.equal(at(3), level, `${character.id}: stage ${stage} in full`);
-      assert.equal(at(4), level.split('.')[0], `${character.id}: stage ${stage} in short`);
+      assert.equal(at(3), level, `${character.id}: stage ${stage} thinks at the closest stage, in full`);
+      assert.equal(at(4), level.split('.')[0], `${character.id}: stage ${stage} thinks at the closest stage, in short`);
     }
     for (const event of bible.sceneEvents ?? []) {
       const turn = loungeTurnConditions({ bible, stage: 4, state, turn: 3, decision: { progress: 'stay', event }, innerVoice: 'on' });
