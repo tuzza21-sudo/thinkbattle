@@ -10,9 +10,11 @@ const genderLabel = (gender: LoungeAdminUser['gender']) => gender === 'male' ? '
 const ageLabel = (age: string | null) => age ? `${age.replace('s', '')}대` : '—';
 const personaName = (id: string) => getLoungeCharacter(id)?.name ?? id;
 const statusLabel = { lobby: '대기', active: '진행 중', ended: '종료' } as const;
+const reasonLabel: Record<string, string> = { sexual: '성적인 내용', violence: '폭력', hate: '혐오', false_info: '잘못된 정보', other: '기타' };
 
-// Member lookup for the lounge: who they are, which rooms they were in, with whom, and what was said.
-// The server writes every opened member and conversation to an access log.
+// Member lookup for the lounge: who they are, which rooms they were in and with whom. Since 2026-12-02 (by the owner) a
+// conversation reads in full only when everyone in it is a beta tester; otherwise only the reported replies and the lines
+// around them (migration 20270130). The server writes every opened member and conversation to an access log.
 export const LoungeAdminActivity = () => {
   const [query, setQuery] = useState('');
   const [users, setUsers] = useState<LoungeAdminUser[] | null>(null);
@@ -73,8 +75,8 @@ export const LoungeAdminActivity = () => {
         </form>
       </div>
       <p className="admin-lead">
-        회원을 열거나 대화를 열 때마다 열람자·시각·대상이 기록됩니다. 대화방의 대화는 방이 끝난 뒤 30일까지 보관되고 이후 자동 삭제됩니다.
-        신고 처리나 안전 점검 등 필요한 경우에만 열람하세요.
+        회원을 열거나 대화를 열 때마다 열람자·시각·대상이 기록됩니다. 일반 회원의 대화는 신고된 답변과 그 앞뒤 대화만 볼 수 있고,
+        모든 참가자가 베타 테스터인 대화만 전체를 볼 수 있습니다.
       </p>
       {error && <div className="super-admin-notice error" role="alert">{error}</div>}
 
@@ -104,7 +106,7 @@ export const LoungeAdminActivity = () => {
           <article className="card super-admin-report-modal" style={{ maxWidth: 860 }}>
             <div className="super-admin-section-heading">
               <div>
-                <h2>{activity.profile.nickname}</h2>
+                <h2>{activity.profile.nickname}{activity.profile.tester ? ' · 베타 테스터' : ''}</h2>
                 <p>{activity.profile.email} · {genderLabel(activity.profile.gender)} · {ageLabel(activity.profile.ageGroup)} · {activity.profile.region || '지역 없음'} · {activity.profile.provider}</p>
                 <p>가입 {when(activity.profile.joinedAt)} · 마지막 로그인 {when(activity.profile.lastSignInAt)}</p>
               </div>
@@ -119,10 +121,12 @@ export const LoungeAdminActivity = () => {
                     {room.space ?? '장소 없음'} · {personaName(room.persona)} · {statusLabel[room.status]} · {when(room.createdAt)}
                     {room.isHost ? ' · 방장' : ''}
                     {'\n'}함께한 사람: {room.others.length ? room.others.map(other => other.nickname).join(', ') : room.capacity === 1 ? 'AI 캐릭터와 1:1' : '없음'}
-                    {'\n'}이 회원의 발언 {room.messageCount}회
+                    {'\n'}이 회원의 발언 {room.messageCount}회{room.reportCount ? ` · 신고 ${room.reportCount}건` : ''}
                     {room.warnings ? ` · 경고 ${room.warnings}회${room.restrictionReason ? ` (${room.restrictionReason})` : ''}` : ''}
                   </p>
-                  <button className="btn btn-secondary" style={{ padding: '.4rem .6rem' }} disabled={busy} onClick={() => void openConversation(room.roomId)}>대화 보기</button>
+                  {room.fullView || room.reportCount
+                    ? <button className="btn btn-secondary" style={{ padding: '.4rem .6rem' }} disabled={busy} onClick={() => void openConversation(room.roomId)}>{room.fullView ? '대화 보기 (테스터)' : '신고된 부분 보기'}</button>
+                    : <p>신고가 없어 대화 내용은 볼 수 없습니다.</p>}
                 </article>
               ))}
               {!activity.rooms.length && <p>보관 중인 대화방 기록이 없습니다. 종료 후 30일이 지난 대화는 삭제됩니다.</p>}
@@ -145,13 +149,21 @@ export const LoungeAdminActivity = () => {
               <button className="icon-button" onClick={() => setConversation(null)} aria-label="닫기">×</button>
             </div>
             <section>
+              {conversation.scope !== 'tester' && <p>{conversation.scope === 'reported' ? '신고된 답변과 그 앞 6개·뒤 2개 메시지만 보입니다.' : '신고가 없어 대화 내용을 볼 수 없습니다.'}</p>}
+              {(conversation.reports ?? []).map(report => (
+                <article key={`${report.messageId}-${report.createdAt}`}>
+                  <strong>신고 · {reasonLabel[report.reason] ?? report.reason} · {when(report.createdAt)}{report.status !== 'open' ? ` · ${report.status}` : ''}</strong>
+                  {report.detail && <p>{report.detail}</p>}
+                  <p>신고된 답변: {report.text}</p>
+                </article>
+              ))}
               {conversation.messages.map(message => (
                 <article className={message.kind === 'host' ? 'ai' : ''} key={message.id}>
-                  <strong>{message.kind === 'host' ? `${personaName(conversation.room.persona)} (AI)` : message.nickname} · {when(message.createdAt)}</strong>
+                  <strong>{message.kind === 'host' ? `${personaName(conversation.room.persona)} (AI)` : message.nickname} · {when(message.createdAt)}{message.reported ? ' · 신고됨' : ''}</strong>
                   <p>{message.text}</p>
                 </article>
               ))}
-              {!conversation.messages.length && <p>저장된 발언이 없습니다.</p>}
+              {conversation.scope === 'tester' && !conversation.messages.length && <p>저장된 발언이 없습니다.</p>}
             </section>
           </article>
         </div>

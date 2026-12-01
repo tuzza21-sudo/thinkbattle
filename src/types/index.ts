@@ -358,18 +358,25 @@ export type LoungeAdminRoomSummary = {
   restrictedUntil: string | null;
   restrictionReason: string | null;
   messageCount: number;
+  /** Replies reported in the room (migration 20270130). */
+  reportCount?: number;
+  /** Every member is a beta tester, so the whole conversation can be read. */
+  fullView?: boolean;
   others: { userId: string; nickname: string }[];
 };
 
 export type LoungeAdminActivity = {
-  profile: Omit<LoungeAdminUser, 'lastActiveAt' | 'roomCount' | 'messageCount' | 'warnings'> & { provider: string };
+  profile: Omit<LoungeAdminUser, 'lastActiveAt' | 'roomCount' | 'messageCount' | 'warnings'> & { provider: string; tester?: boolean };
   rooms: LoungeAdminRoomSummary[];
 };
 
 export type LoungeAdminConversation = {
   room: Pick<LoungeAdminRoomSummary, 'roomId' | 'topic' | 'persona' | 'space' | 'capacity' | 'status' | 'createdAt' | 'startedAt'>;
   members: { userId: string; nickname: string; joinedAt: string; warnings: number }[];
-  messages: { id: number; userId: string | null; nickname: string; kind: 'human' | 'host'; text: string; createdAt: string }[];
+  /** What staff may read (2026-12-02): a testers' room in full, otherwise only around the reported replies. */
+  scope?: 'tester' | 'reported' | 'none';
+  reports?: { messageId: number; reason: string; detail: string; text: string; status: string; createdAt: string }[];
+  messages: { id: number; userId: string | null; nickname: string; kind: 'human' | 'host'; text: string; createdAt: string; reported?: boolean }[];
 };
 
 export type SuperAdminDashboard = {
