@@ -22,7 +22,7 @@ import { loungeMessageVoiceEstimate, loungeMessageVoiceLimitSeconds, loungeMessa
 
 /** Where the voices of chat messages are kept (migration 20270107000000), under the member's own folder. */
 const loungeMessageVoiceBucket = 'lounge-message-voices';
-import { getLoungeHost, isLoungeWithdrawnHost, getLoungeTheme, readLoungeRoomBackground, isLoungeChatRoom, isLoungeCustomCharacterId, isLoungeHelpKind, loungeIsSolo, loungeSpokenText, loungePresentMembers, loungeTranscriptionHedgeMs, loungeSpeechLimits, loungeSpeechRequest, loungeSpeechStall, loungeElevenBusyWaitsMs, loungeElevenModel, loungeElevenBackupModel, loungeGeminiSpeech, loungeGeminiSpeechModel, loungeGeminiSpeechRequest, loungeDefaultSpeechEngine, loungeEngineVoice, loungeElevenSpeechRequest, loungeCallTogether, loungeTimeAway, loungeTimeAwayInstruction, loungeSceneBackgroundInstruction, loungeElevenPremadeVoice, loungeElevenStandIn, isLoungePremiumSpeech, loungePremiumSpeech, loungeSpeechAllowance, loungePremiumSpeechLimits, type LoungePremiumSpeechEngine, loungeTypecastSpeechRequest, createLoungePcmConverter, loungeFirstSpokenSentence, normalizeLoungeTopicBrief, type LoungeSpeechEngine, type LoungeTopicBrief, type LoungeTopicStudy, loungePhoneCallRules, loungeVoiceEmotionRule, loungeAfterCallRule, joinLoungeInnerVoice, splitLoungeInnerVoice, loungeInnerVoiceAt } from '../src/lib/lounge';
+import { getLoungeHost, isLoungeWithdrawnHost, readLoungeModelJson, getLoungeTheme, readLoungeRoomBackground, isLoungeChatRoom, isLoungeCustomCharacterId, isLoungeHelpKind, loungeIsSolo, loungeSpokenText, loungePresentMembers, loungeTranscriptionHedgeMs, loungeSpeechLimits, loungeSpeechRequest, loungeSpeechStall, loungeElevenBusyWaitsMs, loungeElevenModel, loungeElevenBackupModel, loungeGeminiSpeech, loungeGeminiSpeechModel, loungeGeminiSpeechRequest, loungeDefaultSpeechEngine, loungeEngineVoice, loungeElevenSpeechRequest, loungeCallTogether, loungeTimeAway, loungeTimeAwayInstruction, loungeSceneBackgroundInstruction, loungeElevenPremadeVoice, loungeElevenStandIn, isLoungePremiumSpeech, loungePremiumSpeech, loungeSpeechAllowance, loungePremiumSpeechLimits, type LoungePremiumSpeechEngine, loungeTypecastSpeechRequest, createLoungePcmConverter, loungeFirstSpokenSentence, normalizeLoungeTopicBrief, type LoungeSpeechEngine, type LoungeTopicBrief, type LoungeTopicStudy, loungePhoneCallRules, loungeVoiceEmotionRule, loungeAfterCallRule, joinLoungeInnerVoice, splitLoungeInnerVoice, loungeInnerVoiceAt } from '../src/lib/lounge';
 import { loungeStudyInstructions, loungeStudySchema, readLoungeSearchSources, readLoungeStudy } from '../src/lib/loungeStudy';
 import { fetchLoungeFilmMaterials, isLoungeFilmTopic, limitedLoungeFilmStudy, loungeFilmAnalysisInstructions, loungeFilmCardsSchema, loungeFilmDiscoveryInstructions, readLoungeFilmCards } from '../src/lib/loungeFilmStudy';
 import { loungeTopicSuggestionInstructions, loungeTopicSuggestionSchema, readLoungeTopicSuggestions } from '../src/lib/loungeTopics';
@@ -231,9 +231,13 @@ function parseHostAnswer(output: string | undefined, result?: ModelResult, withM
     throw new LoungeUpstreamError('사회자 답변이 비어 있었어요. 잠시 뒤 다시 시도해 주세요.', 502, 'openai_empty_response', true, 5);
   }
   try {
-    // A code fence round the JSON (```json … ```) is not part of it.
-    let answer: { text: string; memory: string; events?: unknown };
-    try { answer = JSON.parse(output); } catch (first) { const bare = output.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''); if (bare === output.trim()) throw first; answer = JSON.parse(bare); }
+    // A code fence round the JSON, an object closed too early, something after it or an answer cut off are read all the
+    // same (readLoungeModelJson): asked again, a broken DeepSeek answer made the turn take twice as long (2026-12-01).
+    const read = readLoungeModelJson(output);
+    if (read === undefined) throw new Error();
+    let strict = true; try { JSON.parse(output.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')); } catch { strict = false; }
+    if (!strict) console.warn('[Lounge API] host reply repaired', JSON.stringify({ status: result?.status, incomplete: result?.incomplete_details?.reason, outputTokens: result?.usage?.output_tokens, length: output.length }));
+    const answer = read as { text: string; memory: string; events?: unknown };
     if (typeof answer?.text === 'string') answer.text = withoutRunawayTail(answer.text);
     if (typeof answer?.text !== 'string' || !answer.text.trim() || (withMemory && typeof answer.memory !== 'string')) throw new Error();
     return answer;
@@ -2632,7 +2636,7 @@ photo_asked: 사용자의 가장 최근 발언이 캐릭터의 사진이나 지�
                   { role: 'system', content: (system => router && chatModel.id === 'claude-haiku'
                     // 하이쿠 read its whole prompt anew every turn (2026-11-27: about 24,000 tokens, none cached): Claude keeps a
                     // prompt only where it is marked, so the system prompt, the same every turn of a room, is marked.
-                    ? [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }] : system)(`${modelRequest.instructions}${note ? `\n${note}` : ''}\n답은 이 JSON 스키마를 따르는 json 객체 하나로만 쓴다: ${JSON.stringify(modelRequest.text.format.schema)}`) },
+                    ? [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }] : system)(`${modelRequest.instructions}${note ? `\n${note}` : ''}\n답은 이 JSON 스키마를 따르는 json 객체 하나로만 쓴다. 모든 키를 스키마의 순서대로 한 객체 안에 쓰고, 중괄호는 마지막 키 뒤에서 한 번만 닫는다: ${JSON.stringify(modelRequest.text.format.schema)}`) },
                   { role: 'user', content: adultReply ? loungeAdultModelInput(modelRequest.input) : modelRequest.input },
                 ],
               }),
