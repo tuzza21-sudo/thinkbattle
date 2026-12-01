@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BookOpen, Check, ChevronDown, ChevronUp, FileUp, GraduationCap, Lightbulb, LoaderCircle, Pencil, Plus, SkipForward, Sparkles, Star, Target, Trash2, X } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
-import type { AppUser } from '../types';
-import { startLoungeScenario } from '../lib/loungeApi';
 import { makeLoungeLessonGoal, setLoungeLessonProfile, addLoungeLessonWords, deleteLoungeLessonItem, enrichLoungeLessonBook, importLoungeLessonWords, loadLoungeLessonAttempts, loadLoungeLessonBook, makeLoungeLessonSituation, setLoungeLessonFocus, setLoungeLessonSituation, type LoungeLessonAttempt, type LoungeLessonBook } from '../lib/loungeLessonApi';
 import { readLoungeLessonFile } from '../lib/loungeLessonFile';
-import { getLoungeCharacter, koreanSubject } from '../lib/loungeCharacters';
-import { loungeLessonPurposes, loungeLessonTopics, loungeLessonConfusionTutor, loungeLessonCasualLabel, loungeLessonCasualTutor, loungeLessonDifficulties, loungeLessonDayOf, loungeLessonLevelLabel, loungeLessonListOrder, loungeLessonPriority, loungeLessonStudied, loungeLessonStatus, loungeLessonFeedbackLabels, loungeLessonHintText, loungeLessonMore, loungeLessonMoreText, loungeLessonSkipText, loungeLessonImportanceOf, loungeLessonLevels, loungeLessonMaxPurposes, loungeLessonMaxTopics, loungeLessonTask, loungeTutorOf, loungeTutors, type LoungeLessonItem, type LoungeLessonLevel, type LoungeLessonTask } from '../lib/loungeLesson';
+import { koreanSubject } from '../lib/loungeCharacters';
+import { loungeLessonPurposes, loungeLessonTopics, loungeLessonConfusionTutor, loungeLessonCasualLabel, loungeLessonCasualTutor, loungeLessonDifficulties, loungeLessonDayOf, loungeLessonLevelLabel, loungeLessonListOrder, loungeLessonPriority, loungeLessonStudied, loungeLessonStatus, loungeLessonFeedbackLabels, loungeLessonHintText, loungeLessonMore, loungeLessonMoreText, loungeLessonSkipText, loungeLessonImportanceOf, loungeLessonLevels, loungeLessonMaxPurposes, loungeLessonMaxTopics, loungeLessonTask, type LoungeLessonItem, type LoungeLessonLevel, type LoungeLessonTask } from '../lib/loungeLesson';
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : '잠시 연결이 어려워요. 다시 시도해 주세요.';
 const shortDay = (value: string | null | undefined) => value ? new Date(value).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' }) : '';
@@ -451,33 +448,3 @@ export function LoungeLessonSheet({ tutorName, roomId, lesson, confusion, casual
   </>;
 }
 
-/**
- * The lesson's way in, on the story character's page (2026-11-25): apart from the stories, a lesson with the same
- * person as a tutor. It opens (or goes on with) the tutor's own room.
- */
-export function LoungeLessonStart({ characterId, user }: { characterId: string; user: AppUser | null }) {
-  const navigate = useNavigate();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const tutor = loungeTutorOf(characterId);
-  if (!tutor) return null;
-  const name = getLoungeCharacter(characterId)?.name ?? '튜터';
-  const start = async () => {
-    if (!user || busy) return;
-    setBusy(true); setError('');
-    try { navigate(`/lounge/${await startLoungeScenario(loungeTutors[tutor].lesson, user.nickname)}`); }
-    catch (err) { setError(errorText(err)); setBusy(false); }
-  };
-  return <div className="lounge-lesson-start">
-    <div className="lounge-lesson-start-head"><GraduationCap size={18} /><b>{name}의 1:1 영어 수업</b><span>무료 체험</span></div>
-    <ul>
-      <li>배우고 싶은 단어·표현을 넣고 <b>먼저 할 것</b>을 고르면, 그 표현이 쓰이는 상황을 주고 <b>직접 말해 보게</b> 해요.</li>
-      <li>표현마다 <b>중요도와 난이도</b>를 보여 주고, 내 문장을 <b>B2 · C1 수준</b>으로 고쳐 줘요.</li>
-      <li>다른 날 다시 물어봐서, 진짜 <b>내 것</b>이 됐는지 확인해요. 전화로도, 채팅으로도.</li>
-    </ul>
-    {user ? <button type="button" className="lounge-character-cta" disabled={busy} onClick={() => void start()}>{busy ? <LoaderCircle size={17} className="lounge-spin" /> : <GraduationCap size={17} />}영어 수업 시작하기</button>
-      : <Link to="/" className="lounge-character-cta"><GraduationCap size={17} />로그인하고 수업 시작하기</Link>}
-    <small>수업은 이야기와 따로 진행돼요. 수업에서는 연애 이야기 없이 영어에만 집중해요.</small>
-    {error && <p className="lounge-creator-notice error" role="alert">{error}</p>}
-  </div>;
-}

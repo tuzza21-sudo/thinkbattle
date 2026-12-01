@@ -1,10 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { Briefcase, Handshake, LoaderCircle, Play, RotateCcw, Target, X } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
-import type { AppUser } from '../types';
-import { startLoungeScenario, startLoungeTraining } from '../lib/loungeApi';
-import { getLoungeCharacter } from '../lib/loungeCharacters';
-import { flipLoungeNegotiationScenario, loungeNegotiationScenarioOf, formatLoungeAmount, loungeInterviewGaps, loungeInterviewPressures, loungeNegotiationLevels, loungeNegotiationScenario, loungeNegotiationScenarios, loungeNegotiationTactics, loungeTrainerOf, loungeTrainers, readLoungeTrainingState, type LoungeInterviewState, type LoungeNegotiationState, type LoungeTrainingKind, type LoungeTrainingState } from '../lib/loungeTraining';
+import { startLoungeTraining } from '../lib/loungeApi';
+import { flipLoungeNegotiationScenario, loungeNegotiationScenarioOf, formatLoungeAmount, loungeInterviewGaps, loungeInterviewPressures, loungeNegotiationLevels, loungeNegotiationScenario, loungeNegotiationScenarios, loungeNegotiationTactics, readLoungeTrainingState, type LoungeInterviewState, type LoungeNegotiationState, type LoungeTrainingKind, type LoungeTrainingState } from '../lib/loungeTraining';
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : '잠시 연결이 어려워요. 다시 시도해 주세요.';
 const percent = (value: number | null | undefined) => value == null ? '' : `${Math.round(value * 100)}%`;
@@ -191,35 +188,3 @@ function LoungeTrainingSetup({ kind, roomId, onStarted, onClose }: { kind: Loung
   </>;
 }
 
-/** The training's way in, on the story character's page: apart from the stories, a training with the same person. */
-export function LoungeTrainingStart({ characterId, user }: { characterId: string; user: AppUser | null }) {
-  const navigate = useNavigate();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const trainer = loungeTrainerOf(characterId);
-  if (!trainer) return null;
-  const name = getLoungeCharacter(characterId)?.name ?? '코치';
-  const negotiation = loungeTrainers[trainer].kind === 'negotiation';
-  const start = async () => {
-    if (!user || busy) return;
-    setBusy(true); setError('');
-    try { navigate(`/lounge/${await startLoungeScenario(loungeTrainers[trainer].scenario, user.nickname)}`); }
-    catch (err) { setError(errorText(err)); setBusy(false); }
-  };
-  return <div className="lounge-lesson-start">
-    <div className="lounge-lesson-start-head">{negotiation ? <Handshake size={18} /> : <Briefcase size={18} />}<b>{name}의 {negotiation ? '실전 협상 훈련' : '실전 압박 면접'}</b><span>무료 체험</span></div>
-    {negotiation ? <ul>
-      <li>중고차·연봉·전세·견적·단가·토지 매입 중 상황을 고르면, {name}이 <b>상대편</b>을 맡아요.</li>
-      <li>상대의 <b>한계선과 숨은 사정</b>은 숨겨져 있고, 끝나면 공개돼요. 내가 양보 폭의 몇 %를 가져왔는지 숫자로 보여 줘요.</li>
-      <li>잘한 수와 놓친 수, 실전 협상 팁으로 복기해요. 전화로도, 채팅으로도.</li>
-    </ul> : <ul>
-      <li>직무와 경력(공고·자기소개는 선택)을 넣으면, 그에 맞는 <b>실제 면접 질문</b>을 만들어요.</li>
-      <li>답이 막연하면 <b>꼬리 질문</b>으로 파고들어요. 압박 단계는 직접 골라요.</li>
-      <li>끝나면 질문별 점수와, 가장 약했던 답의 <b>더 나은 버전</b>을 알려 줘요.</li>
-    </ul>}
-    {user ? <button type="button" className="lounge-character-cta" disabled={busy} onClick={() => void start()}>{busy ? <LoaderCircle size={17} className="lounge-spin" /> : negotiation ? <Handshake size={17} /> : <Briefcase size={17} />}{negotiation ? '협상 훈련 시작하기' : '면접 훈련 시작하기'}</button>
-      : <Link to="/" className="lounge-character-cta">{negotiation ? <Handshake size={17} /> : <Briefcase size={17} />}로그인하고 시작하기</Link>}
-    <small>훈련은 이야기와 따로 진행돼요. 훈련에서는 연애 이야기 없이 실전 연습에만 집중해요.</small>
-    {error && <p className="lounge-creator-notice error" role="alert">{error}</p>}
-  </div>;
-}
