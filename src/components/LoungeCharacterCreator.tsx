@@ -58,6 +58,9 @@ export function LoungeCharacterCreator({ user, editId, onLoginRequest }: { user:
   const [busy, setBusy] = useState<'draft' | 'prologue' | 'save' | 'upload' | 'chat' | 'submit' | null>(null);
   const [problems, setProblems] = useState<Array<{ field: string; message: string }>>([]);
   const [notice, setNotice] = useState<{ kind: 'error' | 'done'; text: string } | null>(null);
+  /** Just saved or just given a portrait: the way into the conversation shows right there (2026-12-02, a beta tester's note). */
+  const [justSaved, setJustSaved] = useState<'save' | 'upload' | null>(null);
+  const portraitStep = useRef<HTMLElement>(null);
   const [loading, setLoading] = useState(Boolean(editId));
 
   useEffect(() => {
@@ -105,14 +108,14 @@ export function LoungeCharacterCreator({ user, editId, onLoginRequest }: { user:
   const save = () => run('save', async () => {
     const saved = await saveLoungeCharacter({ ...(row ? { id: row.id } : {}), sheet, template, flirtation, voice, theme });
     const character = await requestPublic(saved.character);
-    setRow(character); registerLoungeCustomRow(character);
+    setRow(character); registerLoungeCustomRow(character); setJustSaved('save');
     setNotice({ kind: 'done', text: character.status === 'pending' ? (saved.character.status === 'pending' ? '저장했어요. 공개 중이던 캐릭터라 바뀐 내용은 다시 검수를 거쳐요.' : '저장하고 공개를 신청했어요. 관리자가 확인한 뒤 공개돼요.') : wantPublic && !character.portrait_path ? '저장했어요. 대표 사진을 올리면 공개 신청이 들어가요.' : '저장했어요. 이제 대표 사진을 올려 주세요.' });
   });
   const upload = (file: File) => run('upload', async () => {
     if (!row) return;
     const result = await uploadLoungeCharacterPortrait(row.id, await smallerImage(file));
     const character = await requestPublic(result.character);
-    setRow(character); registerLoungeCustomRow(character);
+    setRow(character); registerLoungeCustomRow(character); setJustSaved('upload');
     setNotice({ kind: 'done', text: character.status === 'pending' ? '대표 사진으로 정하고 공개를 신청했어요. 관리자가 확인한 뒤 공개돼요.' : '대표 사진으로 정했어요. 올린 사진으로는 대화 중 사진을 만들지 않아요.' });
   });
   const startChat = () => run('chat', async () => { if (row) navigate(`/lounge/${await startLoungeCustomChat(row.id, user.nickname)}`); });
@@ -123,6 +126,11 @@ export function LoungeCharacterCreator({ user, editId, onLoginRequest }: { user:
     setNotice({ kind: 'done', text: '공개 신청했어요. 검수가 끝나면 다른 사람도 대화할 수 있어요.' });
   });
   const portraitUrl = row ? loungeCustomPortrait(row) : null;
+  const chatCta = (where: 'save' | 'upload') => row && justSaved === where ? <div className="lounge-creator-next" role="status">
+    {row.portrait_path
+      ? <button type="button" className="lounge-character-cta" onClick={() => void startChat()} disabled={Boolean(busy)}>{busy === 'chat' ? <LoaderCircle size={16} className="lounge-spin" /> : <MessageCircle size={16} />}바로 대화 시작하기</button>
+      : <><p>대표 사진을 올리면 {koreanWith(row.name)} 바로 대화할 수 있어요.</p><button type="button" className="lounge-character-secondary" onClick={() => portraitStep.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}><Camera size={15} />대표 사진 올리러 가기</button></>}
+  </div> : null;
   const rules = loungeCustomRules;
 
   return <main className="lounge-character lounge-creator">
@@ -210,9 +218,10 @@ export function LoungeCharacterCreator({ user, editId, onLoginRequest }: { user:
       </details>
       {(!row || row.status === 'private' || row.status === 'rejected') && <label className="lounge-creator-check"><input type="checkbox" checked={wantPublic} onChange={event => setWantPublic(event.target.checked)} /> 다른 사람에게도 공개하고 싶어요 (관리자가 확인한 뒤 공개돼요. 신청하지 않으면 나만 볼 수 있어요)</label>}
       <button type="button" className="lounge-character-cta" onClick={() => void save()} disabled={Boolean(busy)}>{busy === 'save' ? <LoaderCircle size={16} className="lounge-spin" /> : <Check size={16} />}{busy === 'save' ? '검수하는 중…' : row ? '고친 내용 저장' : '저장하기'}</button>
+      {chatCta('save')}
     </section>
 
-    {row && <section className="lounge-creator-step">
+    {row && <section className="lounge-creator-step" ref={portraitStep}>
       <h2><span>7</span> 대표 사진</h2>
       <div className="lounge-creator-portrait">
         <figure>{portraitUrl ? <img src={portraitUrl} alt={`${row.name}의 대표 사진`} /> : <span><Camera size={28} />아직 사진이 없어요</span>}</figure>
@@ -225,6 +234,7 @@ export function LoungeCharacterCreator({ user, editId, onLoginRequest }: { user:
           </div>
         </div>
       </div>
+      {chatCta('upload')}
     </section>}
 
     {row?.portrait_path && <section className="lounge-creator-step">

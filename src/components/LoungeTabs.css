@@ -86,6 +86,8 @@
   .lounge-page.has-chat-sidebar > .lounge-header { grid-column:1 / -1; width:100%; }
   /* The page fills the column beside the sidebar (it was as wide as its widest row and ran off the screen, taking the row arrows with it); the right padding keeps the arrows on screen. */
   .lounge-page.has-chat-sidebar > .lounge-lobby { width:100%; margin-inline:0; padding-left:0; padding-right:44px; }
+  /* A narrow tab page (설정) sits in the middle of that column, not against the sidebar (2026-12-02, by the owner). */
+  .lounge-page.has-chat-sidebar > .lounge-lobby.lounge-tab-page { margin-inline:auto; padding-left:20px; padding-right:20px; }
   /* Open: the sidebar is its own column of the page, as first built, and scrolls with the page: it is not held on the screen (2026-11-18). */
   .lounge-page.has-chat-sidebar > .lounge-chat-sidebar { display:block; grid-column:1; grid-row:2 / span 12; align-self:start; padding:24px 14px 24px 24px; border-right:1px solid var(--l-line,#e7e6df); }
   /* Folded: a small rail fixed to the window (2026-11-18, by the owner: the open list goes with the page, the rail stays); its grid column is only the room it takes. */

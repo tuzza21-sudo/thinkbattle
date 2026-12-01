@@ -3605,3 +3605,4 @@ export const getLoungeCharacter = (id?: string | null) => loungeCharacters.find(
 const closedSyllable = (name: string) => { const code = name.charCodeAt(name.length - 1) - 0xac00; return code >= 0 && code < 11172 && code % 28 !== 0; };
 export const koreanSubject = (name: string) => `${name}${closedSyllable(name) ? '이' : '가'}`;
 export const koreanWith = (name: string) => `${name}${closedSyllable(name) ? '과' : '와'}`;
+export const koreanObject = (word: string) => `${word}${closedSyllable(word) ? '을' : '를'}`;

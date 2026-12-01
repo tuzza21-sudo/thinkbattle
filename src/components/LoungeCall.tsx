@@ -4,6 +4,7 @@ import type { LoungeHostId } from '../lib/lounge';
 import { LoungeHostPortrait } from './LoungeHostPortrait';
 import { useScreenWakeLock } from '../lib/useScreenWakeLock';
 import { loungeCallAllowanceText } from '../lib/loungePlans';
+import { koreanWith } from '../lib/loungeCharacters';
 import type { LoungeCallUsage } from '../lib/loungeApi';
 import './LoungeCall.css';
 import { startCallKeepAlive, stopCallKeepAlive } from '../lib/appCall';
@@ -70,7 +71,7 @@ export function LoungeCall(props: LoungeCallProps) {
     : props.pending || props.replyDelayed ? '…'
     : '';
   const connectLabel = props.connecting ? '음성모드 연결중…' : !props.connected ? '다시 연결' : !props.audioReady ? '소리 켜기' : props.starting ? '준비 중…' : '통화 이어가기';
-  return <section className={`lounge-call-screen ${props.hostSpeaking ? 'host-speaking' : ''} ${props.userSpeaking ? 'user-speaking' : ''}`} aria-label={`${props.name}와 통화`}>
+  return <section className={`lounge-call-screen ${props.hostSpeaking ? 'host-speaking' : ''} ${props.userSpeaking ? 'user-speaking' : ''}`} aria-label={`${koreanWith(props.name)} 통화`}>
     <div className="lounge-call-backdrop" aria-hidden="true"><span /></div>
     <header className="lounge-call-top">
       <span className="lounge-call-place">{props.preview ? '통화 미리보기' : props.place}</span>

@@ -1,5 +1,5 @@
 import { Briefcase, Feather, GraduationCap, Handshake, MapPin, Newspaper, Palette, type LucideIcon } from 'lucide-react';
-import { getLoungeCharacter } from '../lib/loungeCharacters';
+import { getLoungeCharacter, koreanObject, koreanWith } from '../lib/loungeCharacters';
 import { isLoungeTravelCompanion, loungeClasses, loungeClassOf, loungeClassTrip, loungeTravelTrips } from '../lib/loungeClass';
 import { loungeTutorOf, loungeTutors } from '../lib/loungeLesson';
 import { loungeTrainerOf, loungeTrainers } from '../lib/loungeTraining';
@@ -39,8 +39,8 @@ export function loungePracticeOffers(characterId: string): LoungePracticeOffer[]
   }
   if (isLoungeTravelCompanion(characterId)) {
     const trip = loungeTravelTrips[loungeClassTrip(characterId)];
-    offers.push({ key: 'travel', short: '여행', title: `${name}와 함께하는 ${loungeClassLabel('travel', loungeClassTrip(characterId))}`, Icon: MapPin, points: trip.points,
-      note: `대화 중 입력창 위 '${trip.board}'에서 ${trip.stop}을 골라 함께 걸어요. 대화와 관계가 그대로 이어져요.` });
+    offers.push({ key: 'travel', short: '여행', title: `${koreanWith(name)} 함께하는 ${loungeClassLabel('travel', loungeClassTrip(characterId))}`, Icon: MapPin, points: trip.points,
+      note: `대화 중 입력창 위 '${trip.board}'에서 ${koreanObject(trip.stop)} 골라 함께 걸어요. 대화와 관계가 그대로 이어져요.` });
     return offers;
   }
   const id = loungeClassOf(characterId);
