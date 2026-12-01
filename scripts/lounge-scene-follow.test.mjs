@@ -304,3 +304,25 @@ test('the reply is told the worn-out actions, and the scene no longer offers tho
   assert.equal(fresh.scene.objects.length, 5);
   assert.match(messenger.loungeCompanionRules({ innerVoice: 'off' }), /turn\.overused_actions/);
 });
+
+test('on a call a move the member asks for is read from their words, so a story room\'s background follows it at once (2026-12-01)', () => {
+  // Read as asked: a way, a move now, the member's own action; not a plan for another day or a goodbye.
+  assert.equal(messenger.loungeAskedMove('그래, 니 방으로 가자.'), '방');
+  assert.equal(messenger.loungeAskedMove('자기 집에갈래'), '자기 집');
+  assert.equal(messenger.loungeAskedMove('*와인바 계산을 마치고 유진과 함께 한강 변 산책로로 이동한다*'), '산책로');
+  assert.ok(messenger.loungeAskedMove('여긴 시끄럽네요. 자리 옮겨서 걸을까요?'));
+  for (const said of ['다음 주 토요일 삼청동 사진전 같이 보러 가기로 한 약속', '잘들어가', '오늘 정말 고마웠어요', '빨리 벗어.']) assert.equal(messenger.loungeAskedMove(said), undefined, said);
+  // The turn stored with that decision makes the change of room an explicit one…
+  const state = messenger.normalizeLoungeCompanionState({ room_id: 'r', scene: scene('유진의 집 거실', '집'), scene_turns: 3 }, 'r');
+  const next = messenger.nextLoungeCompanionState({ state, update: { scene: scene('유진의 집 침실', '집') }, decision: { progress: 'transition', target: '방' }, turn: 33, reply: '…응, 방. 내 방.', inner: '', now });
+  assert.equal(next.scene.location, '유진의 집 침실');
+  assert.equal(next.scene_change.explicit, true);
+  // …which a story room's background follows at once.
+  const decided = decide({ scene: next.scene, sceneTurns: 0, change: next.scene_change, story: true, follow: { at: now - minute, key: '유진의집거실', place: '유진의 집 거실' } });
+  assert.equal(decided.action, 'apply');
+  assert.equal(decided.reason, 'explicit');
+  // Without it (as before), the story room kept the living room.
+  const before = messenger.nextLoungeCompanionState({ state, update: { scene: scene('유진의 집 침실', '집') }, decision: { progress: 'stay' }, turn: 33, reply: '…응, 방.', inner: '', now });
+  assert.equal(decide({ scene: before.scene, sceneTurns: 0, change: before.scene_change, story: true, follow: { at: now - minute, key: '유진의집거실', place: '유진의 집 거실' } }).action, 'keep');
+  assert.match(messenger.loungeCompanionUpdateInstructions, /다른 방으로 옮기면\(현관 → 거실 → 침실\)/);
+});
