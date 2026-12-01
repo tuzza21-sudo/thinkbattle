@@ -337,3 +337,26 @@ test('the clock: Korean date, weekday and time, and the gap before the member\'s
   assert.deepEqual(m.loungeClock([{ kind: 'human', at }], at), { now: '2026년 11월 24일 화요일 20시 48분' });
   assert.match(m.loungeClockRule, /날짜를 지어내지 않는다/);
 });
+
+// 2026-12-02 (beta06, 차유진): the member said "표는 제가 예매할게요"; the recorder put the promise only in 있었던 일 (with the
+// roles swapped) and never in 남은 것, so once the line left the recent messages 차유진 said she would book, then blamed the member.
+test('a promise goes to 남은 것 with who does what, a missed one is caught up, and a correction is owned briefly', () => {
+  const recorder = m.loungeMemoryLedgerInstructions;
+  assert.match(recorder, /약속은 events에 적는 것과 별개로 pending에도 반드시 add한다/);
+  assert.match(recorder, /누가 무엇을 맡았는지: 예매·계산·준비/);
+  assert.match(recorder, /캐릭터가 같은 일을 자기가 하겠다고 말해도 사용자가 넘겨준 말\('그럼 부탁해요', '네가 해'\)이 recent에 없으면 사용자 몫으로 둔다/);
+  assert.match(recorder, /'다음 주 토요일'은 now가 속한 주의 다음 주 토요일이다/);
+  assert.match(recorder, /record\.pending에 없으면 지난 턴에 놓친 것이니 이번 턴에 add한다/);
+  assert.match(recorder, /약속이 생긴 턴은 events와 pending 둘 다 적는다/);
+  const reply = m.loungeOwnWordsRule;
+  assert.match(reply, /사용자가 맡겠다고 한 일\(표 예매, 계산, 준비\)은 사용자 몫으로 기억한다/);
+  assert.match(reply, /사용자가 헷갈렸다고 떠넘기거나, 네가 하지 않은 말을 했다고 하지 않으며/);
+  // A pending item the recorder adds stays in the lists and in the summary every reply reads.
+  const ledger = { scene: '', member: [], between: [], events: [], pending: [] };
+  const next = m.applyLoungeMemoryLedger(ledger, { memory: '지금 장면: 한강 변', record_ops: [
+    { op: 'add', section: 'events', ref: '', text: '효섭이 사진전을 제안했고 유진이 받아들임', major: false, quote: '' },
+    { op: 'add', section: 'pending', ref: '', text: '12월 12일(토) 오후 3시 삼청동 사진전: 표는 효섭이 예매, 저녁은 효섭이 삼', major: false, quote: '' },
+  ] }, 15, ['제가 미리 표 예매해 둘게요']);
+  assert.equal(next.pending.length, 1);
+  assert.match(m.loungeMemoryText(next), /남은 것: 12월 12일\(토\) 오후 3시 삼청동 사진전: 표는 효섭이 예매/);
+});
