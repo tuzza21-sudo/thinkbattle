@@ -16,7 +16,7 @@ import type { LoungeWritingExercise } from '../src/lib/loungeClassContent';
 import { flipLoungeNegotiationScenario, editLoungeNegotiationScenario, loungeNegotiationCustomInput, loungeNegotiationCustomInstructions, loungeNegotiationCustomSchema, loungeNegotiationScenario, readLoungeNegotiationCustom } from '../src/lib/loungeTraining';
 import { advanceLoungeInterview, advanceLoungeNegotiation, isLoungeTrainer, loungeInterviewGradeInput, loungeInterviewGradeInstructions, loungeInterviewGradeSchema, loungeInterviewQuestionsInput, loungeInterviewQuestionsInstructions, loungeInterviewQuestionsSchema, loungeNegotiationGradeInput, loungeNegotiationGradeInstructions, loungeNegotiationGradeSchema, loungeTrainers, loungeTrainingForPrompt, loungeTrainingRules, readLoungeInterviewGrade, readLoungeInterviewQuestions, readLoungeInterviewSetup, readLoungeNegotiationGrade, readLoungeTrainingState, startLoungeInterview, startLoungeNegotiation, type LoungeTrainerId, type LoungeTrainingState } from '../src/lib/loungeTraining';
 import { loungeLessonEnrichInput, loungeLessonEnrichInstructions, loungeLessonEnrichSchema, loungeLessonFeedback, loungeLessonSituationInput, loungeLessonSituationInstructions, loungeLessonSituationSchema, readLoungeLessonEnrich, readLoungeLessonSituation, type LoungeLessonLevel } from '../src/lib/loungeLesson';
-import { readLoungeLessonProfile } from '../src/lib/loungeLesson';
+import { loungeLessonGoalSituation, readLoungeLessonProfile } from '../src/lib/loungeLesson';
 import { advanceLoungeLesson, applyLoungeLessonVerdict, isLoungeTutor, loungeLessonFocusDone, loungeLessonCasualTutor, loungeLessonCleanGrade, loungeLessonDay, loungeLessonForPrompt, loungeLessonGradeInput, loungeLessonGradeInstructions, loungeLessonGradeSchema, loungeLessonKeep, loungeLessonLevel, loungeLessonPackFor, loungeLessonPlanOrder, loungeLessonHintText, loungeLessonMoreText, loungeLessonSkipText, loungeLessonRules, planLoungeLesson, planLoungeLessonMore, readLoungeLessonGrade, readLoungeLessonLevel, readLoungeLessonState, type LoungeLessonItem } from '../src/lib/loungeLesson';
 import { loungeMessageVoiceEstimate, loungeMessageVoiceLimitSeconds, loungeMessageVoiceMinutes, loungeMessageVoiceText, loungeMp3Seconds, type LoungeMessageVoiceStatus } from '../src/lib/loungeMessageActions';
 
@@ -520,7 +520,7 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
     try { body = JSON.parse(raw); } catch { return json({ error: '올바르지 않은 요청이에요.' }, 400); }
     requestAction = String(body.action); requestRoom = typeof body.roomId === 'string' ? body.roomId : '';
     const roomId = typeof body.roomId === 'string' ? body.roomId : '';
-    if (!/^lounge-[a-f0-9-]{36}$/.test(roomId) || !['transcribe', 'dictate', 'host', 'prepare', 'relationship', 'topics', 'replies', 'speech', 'call-tick', 'room-memory', 'room-memory-forget', 'rewind', 'message-voice', 'lesson-situation', 'lesson-situation-edit', 'lesson-enrich', 'training-start', 'class-pick'].includes(String(body.action))) return json({ error: '올바르지 않은 라운지 요청이에요.' }, 400);
+    if (!/^lounge-[a-f0-9-]{36}$/.test(roomId) || !['transcribe', 'dictate', 'host', 'prepare', 'relationship', 'topics', 'replies', 'speech', 'call-tick', 'room-memory', 'room-memory-forget', 'rewind', 'message-voice', 'lesson-situation', 'lesson-situation-edit', 'lesson-enrich', 'lesson-goal', 'training-start', 'class-pick'].includes(String(body.action))) return json({ error: '올바르지 않은 라운지 요청이에요.' }, 400);
     const auth = await fetchTimed(`${url}/auth/v1/user`, { headers });
     if (!auth.ok) return json({ error: '로그인 세션이 만료되었어요.' }, 401);
 
@@ -807,6 +807,29 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
       const made = await makeLessonExpressions(user.id, situation, level, items, false);
       if (!made.rows.length) return json({ error: '이 상황에 맞는 표현을 만들지 못했어요. 영어로 말해야 하는 장면을 조금 더 구체적으로 적어 주세요.' }, 422);
       console.info('[Lounge lesson]', JSON.stringify({ situation: true, made: made.rows.length }));
+      return json({ title: made.title, items: made.rows });
+    }
+
+    // 영어 수업: a new goal (level, purpose, topics) writes three to five expressions for it, saved as the member's
+    // (source 'situation') so the lesson asks them first (2026-12-01, a beta tester's review; see loungeLessonGoalSituation).
+    if (body.action === 'lesson-goal') {
+      const user = await readJson<{ id: string }>(auth, 'lounge');
+      if (!serviceHeaders) return json({ error: '지금은 쓸 수 없어요.' }, 503);
+      const roomResponse = await fetchTimed(`${url}/rest/v1/voice_lounge_rooms?id=eq.${encodeURIComponent(roomId)}&select=host_id,host_persona`, { headers });
+      const [mine] = roomResponse.ok ? await readJson<Array<{ host_id: string; host_persona: string }>>(roomResponse, 'lounge') : [];
+      if (!mine || mine.host_id !== user.id || !isLoungeTutor(mine.host_persona)) return json({ error: '영어 수업에서만 쓸 수 있어요.' }, 403);
+      const [itemsResponse, profileResponse] = await Promise.all([
+        fetchTimed(`${url}/rest/v1/lounge_english_items?user_id=eq.${encodeURIComponent(user.id)}&select=*&order=created_at.asc&limit=400`, { headers: serviceHeaders }),
+        fetchTimed(`${url}/rest/v1/lounge_english_profiles?user_id=eq.${encodeURIComponent(user.id)}&select=*`, { headers: serviceHeaders }),
+      ]);
+      if (!itemsResponse.ok || !profileResponse.ok) return json({ error: '수업 목표를 불러오지 못했어요.' }, 502);
+      const items = await readJson<LoungeLessonItem[]>(itemsResponse, 'lounge');
+      const profile = readLoungeLessonProfile((await readJson<unknown[]>(profileResponse, 'lounge'))[0]);
+      const situation = loungeLessonGoalSituation(profile);
+      if (!situation) return json({ title: '', items: [] });
+      if (items.filter(item => item.source === 'situation' && Date.parse(item.created_at ?? '') > Date.now() - 86_400_000).length >= 40) return json({ title: '', items: [] });
+      const made = await makeLessonExpressions(user.id, situation, profile.level, items, true).catch(() => ({ title: '', rows: [] as LoungeLessonItem[] }));
+      console.info('[Lounge lesson]', JSON.stringify({ goal: true, made: made.rows.length }));
       return json({ title: made.title, items: made.rows });
     }
 

@@ -508,3 +508,23 @@ test('차유진 says it as to a close friend: the line on an expression once it 
   const state = { kind: 'lesson', day: lesson.loungeLessonDay(now), phase: 'drill', queue: [], done: [], current: { id: 'a', hints: 0, tries: 0, given: true }, kept: 0, turns: 1, order: 1 };
   assert.deepEqual(lesson.loungeLessonTask(state, [withLine], now).item.casual, read[0].casual);
 });
+
+test('a goal just saved leads the lesson: its expressions come before the board\'s marked ones, and the tutor moves an off-goal scene to the goal (2026-12-01)', () => {
+  assert.equal(lesson.loungeLessonGoalSituation({ purposes: [], topics: [] }), '', 'no goal, nothing to write');
+  const situation = lesson.loungeLessonGoalSituation({ purposes: ['발표·프레젠테이션'], topics: ['테크·IT'] });
+  assert.match(situation, /발표·프레젠테이션/); assert.match(situation, /테크·IT/);
+  const justNow = new Date(now.getTime() - 60_000).toISOString();
+  const items = [
+    item('board-first', { focus: true, importance: 3, situation: '시험을 앞두고 딴짓하는 학생', created_at: '2026-11-20T00:00:00Z' }),
+    item('goal-a', { source: 'situation', created_at: justNow }), item('goal-b', { source: 'situation', created_at: new Date(now.getTime() - 30_000).toISOString() }),
+    item('old-situation', { source: 'situation', created_at: '2026-11-20T00:00:00Z' }),
+  ];
+  const plan = lesson.planLoungeLesson(items, now);
+  assert.deepEqual(plan.queue.slice(0, 3), ['goal-a', 'goal-b', 'board-first'], 'the goal\'s expressions, in the order written, then the marked one');
+  // A day already under way: they still go to the front, written a little before the day began.
+  const day = lesson.advanceLoungeLesson({ items: items.filter(entry => !entry.id.startsWith('goal')), plan: ['board-first', 'old-situation'], now, said: '', opening: true });
+  const later = new Date(now.getTime() + 60_000);
+  const next = lesson.advanceLoungeLesson({ state: { ...day.state, since: new Date(now.getTime() + 1000).toISOString() }, items, plan: [], now: later, said: '' });
+  assert.ok(next.state.queue.indexOf('goal-a') < next.state.queue.indexOf('board-first') || next.state.current?.id === 'goal-a', 'the goal comes before the board');
+  assert.match(lesson.loungeLessonRules, /목적·주제와 다른 장면이면/);
+});

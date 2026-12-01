@@ -432,6 +432,23 @@ const sourceRank: Record<LoungeLessonSource, number> = { situation: 0, mine: 1, 
 const levelRank = (difficulty?: string | null) => { const at = (loungeLessonDifficulties as readonly string[]).indexOf(difficulty ?? ''); return at < 0 ? 2 : at; };
 const lessonOrder = (a: LoungeLessonItem, b: LoungeLessonItem) => (b.importance ?? 2) - (a.importance ?? 2) || levelRank(a.difficulty) - levelRank(b.difficulty);
 const older = (a: LoungeLessonItem, b: LoungeLessonItem) => Date.parse(a.created_at ?? '') - Date.parse(b.created_at ?? '');
+/**
+ * The goal as a situation to write expressions for (2026-12-01, a beta tester: "C1 / 발표·프레젠테이션 / 테크·IT" was chosen
+ * and the board's first expression, about a student putting off an exam, was asked first). Saving a new goal writes three
+ * to five expressions for it (lesson-goal in api/lounge.ts), and they lead the lesson (see madeForNow). Empty without a
+ * purpose or a topic.
+ */
+export function loungeLessonGoalSituation(profile: Pick<LoungeLessonProfile, 'purposes' | 'topics'>) {
+  const purposes = profile.purposes.filter(Boolean), topics = profile.topics.filter(Boolean);
+  if (!purposes.length && !topics.length) return '';
+  return `학습 목표: ${purposes.length ? `${purposes.join(', ')} 자리에서` : '일상에서'}${topics.length ? ` ${topics.join(', ')} 주제로` : ''} 영어로 말해야 한다. 그 자리에서 실제로 쓰는 표현을 고른다.`;
+}
+/** How long expressions written for a situation or a goal stay "just made": not practised yet, they lead the lesson. */
+export const loungeLessonFreshHours = 6;
+/** Expressions written for a situation the member told, or for the goal they just chose, within those hours and not tried yet: first, in the order they were written. */
+const madeForNow = (items: readonly LoungeLessonItem[], now: Date) => items
+  .filter(item => item.source === 'situation' && item.stage === 0 && !loungeLessonStudied(item) && now.getTime() - Date.parse(item.created_at ?? '') <= loungeLessonFreshHours * 3_600_000)
+  .sort(older);
 /** The expressions the member marked to learn first (the learning board), in that order: all of them come before the day's others. */
 const focused = (items: readonly LoungeLessonItem[]) => items.filter(item => item.focus && item.stage < 5).sort((a, b) => lessonOrder(a, b) || older(a, b));
 /**
@@ -442,7 +459,8 @@ const focused = (items: readonly LoungeLessonItem[]) => items.filter(item => ite
  * tutor's own expressions to add.
  */
 export function planLoungeLesson(items: readonly LoungeLessonItem[], now: Date, size: number = loungeLessonSize.total, reviewsMax: number = loungeLessonSize.reviews) {
-  const first = focused(items).slice(0, 12);
+  // What was just written for the member's situation or goal comes before even the marked ones (2026-12-01).
+  const first = [...new Set([...madeForNow(items, now), ...focused(items)])].slice(0, 12);
   const reviewAt = (item: LoungeLessonItem) => item.next_review_at ? Date.parse(item.next_review_at) : now.getTime();
   // Only the ones whose review day has come (2026-11-27, by the owner: one practised yesterday is not asked today).
   const reviews = items.filter(item => !first.includes(item) && item.stage < 5 && loungeLessonStudied(item) && reviewAt(item) <= now.getTime())
@@ -576,7 +594,8 @@ export function advanceLoungeLesson(input: { state?: LoungeLessonState; items: r
   }
   // Only expressions made for a situation the member told during the day join it (first); the member's other new
   // expressions wait for a later day's plan, so the day keeps the size it started with.
-  const since = Date.parse(state.since);
+  // A goal saved just before the day began wrote its expressions a moment before it: they join too (2026-12-01).
+  const since = Math.min(Date.parse(state.since), input.now.getTime() - loungeLessonFreshHours * 3_600_000);
   const toldToday = input.items.filter(item => item.source === 'situation' && item.stage === 0 && Date.parse(item.created_at ?? '') > since && !state.queue.includes(item.id) && !doneToday(item.id)).map(item => item.id);
   // Marked on the learning board: they come next (after a situation's), even if already further down the day.
   const marked = focused(input.items).filter(item => !doneToday(item.id)).map(item => item.id);
@@ -846,7 +865,7 @@ export const loungeLessonRules = `영어 수업: 이 방은 사용자와의 1:1 
   free: 오늘 연습할 표현은 끝났다. lesson.session.topics(없으면 tutor_style의 이야기)로 자유롭게 영어 대화를 이어 가며 질문 하나로 말을 끌어낸다. 오늘 연습한 표현을 쓸 기회를 자연스럽게 만든다.
   wrap: 오늘 수업을 짧게 마무리하고 다음에 다시 확인하겠다고 한다.
 - fix, give, other, retell에서 target.nuance가 있으면 그 표현의 뉘앙스(어떤 자리, 어떤 어감)를 한 줄로 짚고, target.alternatives가 있으면 "비슷하게 이렇게도 말해요"로 하나나 둘을 차이와 함께 들려준다. target.why_koreans_mix_it_up이 있으면 "한국 사람들이 여기서 자주 헷갈리는 이유는"으로 한 줄 덧붙인다. target.with_a_close_friend가 있으면 "친한 친구한테라면 이렇게 말해요"로 say를 들려주고 note로 어떻게 다른지 한 줄 짚는다. 통화에서는 이 중 하나만.
-- 상황과 예문: lesson.session.purpose와 topics가 있으면 그 목적과 주제에 맞는 장면으로 연습시킨다(target.situation이 있어도 표현이 자연스럽게 나오는 한 그 주제의 장면으로 옮겨도 된다). 둘 다 없으면 lesson.session.tutor_style을 따른다.
+- 상황과 예문: lesson.session.purpose와 topics가 있으면 그 목적과 주제에 맞는 장면으로 연습시킨다. target.situation이 그 목적·주제와 다른 장면이면(예: 목표는 발표인데 시험 앞둔 학생 장면) 그 장면을 쓰지 않고 목적·주제의 장면으로 옮겨 같은 표현을 쓰게 한다. target.yours(학습자가 직접 말한 상황)일 때만 그 상황을 그대로 쓴다. 둘 다 없으면 lesson.session.tutor_style을 따른다.
 - target.yours가 있으면 사용자가 직접 말해 준 자기 상황(곧 있을 미팅, 면접 등)에서 쓸 표현이다. ask에서 그 상황으로 연습한다고 짧게 알리고 target.situation의 순간을 준다. give에서 example이 있으면 그 상황의 예문으로 들려준다.
 - lesson.used_on_their_own이 있으면 사용자가 시키지 않았는데 배운 표현을 썼다. 짧게 알아봐 준다.
 - lesson.feedback이 있으면 사용자 문장을 고쳐 준다: better를 "이렇게 말하면 더 자연스러워요"처럼 들려주고, polished가 있으면 "조금 더 세련되게"로 한 줄 덧붙이고, casual이 있으면 "친한 친구한테라면 이렇게"로 한 줄 들려주고(better가 없어도 들려준다. 문법이 맞아도 친구 사이엔 딱딱하게 들리는 말이다), errors의 why로 한 줄 설명한다. 고치는 건 많아야 두 가지다. feedback이 없으면 문장을 고치지 않는다. 고친 뒤 이번 step의 할 일로 이어 간다.

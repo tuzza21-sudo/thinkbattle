@@ -3,7 +3,7 @@ import { BookOpen, Check, ChevronDown, ChevronUp, FileUp, GraduationCap, Lightbu
 import { Link, useNavigate } from 'react-router-dom';
 import type { AppUser } from '../types';
 import { startLoungeScenario } from '../lib/loungeApi';
-import { setLoungeLessonProfile, addLoungeLessonWords, deleteLoungeLessonItem, enrichLoungeLessonBook, importLoungeLessonWords, loadLoungeLessonAttempts, loadLoungeLessonBook, makeLoungeLessonSituation, setLoungeLessonFocus, setLoungeLessonSituation, type LoungeLessonAttempt, type LoungeLessonBook } from '../lib/loungeLessonApi';
+import { makeLoungeLessonGoal, setLoungeLessonProfile, addLoungeLessonWords, deleteLoungeLessonItem, enrichLoungeLessonBook, importLoungeLessonWords, loadLoungeLessonAttempts, loadLoungeLessonBook, makeLoungeLessonSituation, setLoungeLessonFocus, setLoungeLessonSituation, type LoungeLessonAttempt, type LoungeLessonBook } from '../lib/loungeLessonApi';
 import { readLoungeLessonFile } from '../lib/loungeLessonFile';
 import { getLoungeCharacter, koreanSubject } from '../lib/loungeCharacters';
 import { loungeLessonPurposes, loungeLessonTopics, loungeLessonConfusionTutor, loungeLessonCasualLabel, loungeLessonCasualTutor, loungeLessonDifficulties, loungeLessonDayOf, loungeLessonLevelLabel, loungeLessonListOrder, loungeLessonPriority, loungeLessonStudied, loungeLessonStatus, loungeLessonFeedbackLabels, loungeLessonHintText, loungeLessonMore, loungeLessonMoreText, loungeLessonSkipText, loungeLessonImportanceOf, loungeLessonLevels, loungeLessonMaxPurposes, loungeLessonMaxTopics, loungeLessonTask, loungeTutorOf, loungeTutors, type LoungeLessonItem, type LoungeLessonLevel, type LoungeLessonTask } from '../lib/loungeLesson';
@@ -86,7 +86,7 @@ export function LoungeLessonBar({ tutorName, tutorId, roomId, lesson, storyState
       <button type="button" className="lounge-lesson-button ghost" onClick={() => setGoal(value => value === 'open' ? 'closed' : 'open')} aria-expanded={goalShown}><Target size={15} /> 수업 목표</button>
       <button type="button" className="lounge-lesson-button" onClick={() => setOpen(true)}><BookOpen size={15} /> 학습 보드</button>
     </div>
-    {goalShown && <LoungeLessonGoalCard key={goal} lesson={lesson} tutorId={tutorId} start={!task} send={send} disabled={disabled} onDone={() => setGoal('closed')} />}
+    {goalShown && <LoungeLessonGoalCard key={goal} lesson={lesson} tutorId={tutorId} roomId={roomId} start={!task} send={send} disabled={disabled} onDone={() => setGoal('closed')} />}
     {task && !folded && !goalShown && <LoungeLessonTaskCard task={task} send={send} disabled={disabled} confusion={tutorId === loungeLessonConfusionTutor} casual={tutorId === loungeLessonCasualTutor} />}
     {open && <LoungeLessonSheet tutorName={tutorName} roomId={roomId} lesson={lesson} confusion={tutorId === loungeLessonConfusionTutor} casual={tutorId === loungeLessonCasualTutor} onClose={() => setOpen(false)} />}
   </div>;
@@ -120,19 +120,24 @@ function GoalChips({ label, presets, picked, max, placeholder, onChange }: { lab
  * day's situations on it; with none chosen, the tutor's own way. Saved once, it is kept until the member changes it: a
  * new day then starts on it with one tap, and the full card is asked only the first time.
  */
-function LoungeLessonGoalCard({ lesson, tutorId, start, send, disabled, onDone }: { lesson: LoungeLessonRoom; tutorId?: string; start: boolean; send?: (text: string) => Promise<void>; disabled?: boolean; onDone: () => void }) {
+function LoungeLessonGoalCard({ lesson, tutorId, roomId, start, send, disabled, onDone }: { lesson: LoungeLessonRoom; tutorId?: string; roomId: string; start: boolean; send?: (text: string) => Promise<void>; disabled?: boolean; onDone: () => void }) {
   const profile = lesson.book?.profile;
   const [editing, setEditing] = useState(!(start && lesson.book?.goalSaved));
   const [level, setLevel] = useState<LoungeLessonLevel>(profile?.level ?? 'B1');
   const [purposes, setPurposes] = useState<string[]>(profile?.purposes ?? []);
   const [topics, setTopics] = useState<string[]>(profile?.topics ?? []);
   const [busy, setBusy] = useState(false);
+  const [making, setMaking] = useState(false);
   const [error, setError] = useState('');
   const begin = async () => { await send?.(`오늘 수업 시작할게요. 목표는 ${goalText(level, purposes, topics)}.`); };
   const save = async () => {
     setBusy(true); setError('');
     let saved = true;
     try { await setLoungeLessonProfile({ level, purposes, topics }); } catch (err) { saved = false; setError(errorText(err)); }
+    // A new goal writes its own expressions first, so the lesson starts on them (2026-12-01, a beta tester's review).
+    const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every(entry => b.includes(entry));
+    const changed = !lesson.book?.goalSaved || profile?.level !== level || !same(profile?.purposes ?? [], purposes) || !same(profile?.topics ?? [], topics);
+    if (saved && changed && (purposes.length || topics.length)) { setMaking(true); await makeLoungeLessonGoal(roomId); setMaking(false); }
     await lesson.reload().catch(() => undefined);
     setBusy(false);
     if (start) await begin();
@@ -155,7 +160,7 @@ function LoungeLessonGoalCard({ lesson, tutorId, start, send, disabled, onDone }
   return <section className="lounge-lesson-task lounge-lesson-goal" aria-label="수업 목표">
     {/* Save sits at the top (2026-11-28, by the owner: on a phone the card's bottom could not be scrolled to). */}
     <header><b>{start ? '오늘 수업 목표' : '수업 목표 바꾸기'}</b><span className="lounge-lesson-goal-tools">
-      <button type="button" className="lounge-lesson-goal-save" disabled={busy || disabled} onClick={() => void save()}>{busy ? <LoaderCircle size={14} className="lounge-spin" /> : <GraduationCap size={14} />} {start ? '저장하고 시작' : '저장'}</button>{close}</span></header>
+      <button type="button" className="lounge-lesson-goal-save" disabled={busy || disabled} onClick={() => void save()}>{busy ? <LoaderCircle size={14} className="lounge-spin" /> : <GraduationCap size={14} />} {making ? '목표 표현 만드는 중' : start ? '저장하고 시작' : '저장'}</button>{close}</span></header>
     {error && <p className="lounge-creator-notice error" role="alert">{error}</p>}
     <div className="lounge-lesson-goal-levels" role="radiogroup" aria-label="목표 레벨">
       {loungeLessonLevels.map(item => <button key={item.id} type="button" role="radio" aria-checked={level === item.id} className={level === item.id ? 'active' : ''} onClick={() => setLevel(item.id)}>
