@@ -743,6 +743,23 @@ export function alignLoungeProposalEvents(events: unknown, proposal: LoungeIntim
 export const loungeEventQuietAfterEmotion = 3;
 export type LoungeSceneDecision = { progress: 'stay' | 'small_step' | 'transition'; target?: string; event?: LoungeSceneEvent };
 /**
+ * Where the member asks to go now, read from their words by code, for a turn the analyzer does not read: a call
+ * (2026-12-01: on a call with 차유진 "그래, 니 방으로 가자" was not counted as asked, so in her story the background stayed in
+ * the living room). A way (…로/으로 가자, 갈까, 들어가자, 옮기자), a move to be made now (나가자, 자리 옮길까) or the member's
+ * own action (*…로 이동한다*). Plans for another day ("다음 주에 사진전에 가자") are not a way and are not caught.
+ */
+export function loungeAskedMove(text: string): string | undefined {
+  const said = text.replace(/\s+/g, ' ').trim();
+  const way = /([가-힣A-Za-z0-9]{1,12}\s?(?:으로|로))\s?(?:같이\s?|얼른\s?|빨리\s?)?(?:가자|갈래|갈까|가요|가실래요|가|들어가자|들어갈까|들어가|올라가자|올라갈까|넘어가자|옮기자|옮길까|옮겨|이동하자|이동할까)(?=$|[\s.!?~…,)*]|요)/.exec(said)
+    ?? /([가-힣A-Za-z0-9]{1,12}\s?(?:으로|로))\s?(?:이동한다|이동해|옮긴다|들어간다|간다|향한다)/.exec(said);
+  if (way) return way[1].replace(/\s?(?:으로|로)$/, '').trim();
+  // A home or a room is somewhere to go now even with 에 (자기 집에 갈래); other places with 에 are often a plan for later.
+  const home = /((?:[가-힣]{1,6}\s?)?(?:집|방|침실|거실|숙소|호텔|모텔))에\s?(?:같이\s?)?(?:가자|갈래|갈까|가요|들어가자|들어갈까)/.exec(said);
+  if (home) return home[1].trim();
+  const now = /(?:자리\s?(?:를\s?)?(?:옮기자|옮길까|옮겨서|옮겨요|옮겨|바꾸자)|(?:밖으로\s?)?나가자|나갈까요?|들어가자|들어갈까요?)/.exec(said);
+  return now ? now[0] : undefined;
+}
+/**
  * Whether the scene moves on, and whether something happens around the two this turn (engine v4, 6-2). The scene moves
  * only when the member asks or the activity is over. An event comes at least six turns after the last one, never in a
  * serious moment, correction, refusal or pending request. Staying in one place alone is not a reason to interrupt;
@@ -915,7 +932,7 @@ export function loungeSkipsAnalyzer(state: LoungeCompanionState | undefined, adu
 }
 export const loungeForgottenInstruction = 'forgotten은 사용자가 이 방의 기억에서 지운 내용이다. recent나 memory에 비슷한 말이 남아 있어도 지금의 약속·제한·감정으로 따르지 않고, 없던 일로 대한다. 사용자가 다시 직접 말하기 전에는 꺼내지 않는다. 입력에 forgotten이 없으면 쓰지 않는다.';
 export const loungeCompanionUpdateFields = Object.keys(loungeCompanionUpdateSchema);
-export const loungeCompanionUpdateInstructions = `scene: 방금 답까지 반영한 지금 장면이다. 입력의 scene이 직전 장면이고, 없으면 scenario의 첫 장면과 memory, recent에서 처음 정한다. location은 방이나 건물 단위의 장소(30자 이내, 예: 모텔 방, 와인바, 집 거실, 호텔 객실)다. 그 안의 자리(침대 위, 소파, 창가 자리)는 location이 아니라 activity에 쓰고, 둘이 실제로 다른 곳으로 가기 전에는 직전 scene의 location을 표현까지 그대로 쓴다. scene_type은 장소의 종류 하나, activity는 둘이 하고 있는 일(자리 포함), time_of_day는 때(아침, 점심, 오후, 저녁, 밤, 새벽 등), season은 계절이나 날씨(모르면 빈 문자열), objects는 지금 장면에 실제로 있는 물건 0~6개(예: 순대국 두 그릇, 물잔)다. 바뀌지 않은 칸은 직전 장면 그대로 쓴다. 다 먹은 음식, 놓고 온 물건은 objects에서 뺀다.
+export const loungeCompanionUpdateInstructions = `scene: 방금 답까지 반영한 지금 장면이다. 입력의 scene이 직전 장면이고, 없으면 scenario의 첫 장면과 memory, recent에서 처음 정한다. location은 방이나 건물 단위의 장소(30자 이내, 예: 모텔 방, 와인바, 집 거실, 호텔 객실)다. 집이나 가게 안에서도 다른 방으로 옮기면(현관 → 거실 → 침실) location을 그 방까지 써서 바꾼다(예: 유진의 집 거실 → 유진의 집 침실). '유진의 집'처럼 방을 빼고 쓰지 않는다. 그 안의 자리(침대 위, 소파, 창가 자리)는 location이 아니라 activity에 쓰고, 둘이 실제로 다른 곳으로 가기 전에는 직전 scene의 location을 표현까지 그대로 쓴다. scene_type은 장소의 종류 하나, activity는 둘이 하고 있는 일(자리 포함), time_of_day는 때(아침, 점심, 오후, 저녁, 밤, 새벽 등), season은 계절이나 날씨(모르면 빈 문자열), objects는 지금 장면에 실제로 있는 물건 0~6개(예: 순대국 두 그릇, 물잔)다. 바뀌지 않은 칸은 직전 장면 그대로 쓴다. 다 먹은 음식, 놓고 온 물건은 objects에서 뺀다.
 reaction_type: 방금 캐릭터 답의 반응 유형 하나.
 used_phrases: 방금 캐릭터 답에서 다시 쓰면 반복으로 티가 날 특징적인 표현 0~2개(원문 그대로 20자 이내). 평범한 말은 넣지 않는다.
 exception_formula_used: 방금 답이 '보통 사람들은 이 캐릭터를 이렇게 대하는데 이 사람은 다르다'는 대비를 대사나 속마음으로 드러냈으면 true.
