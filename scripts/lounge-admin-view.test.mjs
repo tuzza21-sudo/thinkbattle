@@ -14,6 +14,13 @@ test('the admin conversation view shows only reported parts, testers in full', (
   assert.match(view, /INSERT INTO public\.lounge_admin_access_log/, 'every opening is still logged');
   assert.equal((view.match(/FROM public\.voice_lounge_messages WHERE room_id=p_room ORDER BY id LIMIT 2000/g) ?? []).length, 1, 'one full read, inside the tester branch');
 
+  // The operator's own test accounts read in full too, without joining the testers (whose calls are capped).
+  const readable = read('../supabase/migrations/20270131000000_lounge_staff_readable_accounts.sql');
+  assert.match(readable, /lounge_staff_readable_accounts s WHERE s\.user_id=p_user/, 'the test accounts list counts');
+  assert.match(readable, /AND NOT public\.lounge_staff_readable\(g\.user_id\)/, 'everyone who spoke must be readable');
+  assert.doesNotMatch(readable, /INSERT INTO public\.lounge_beta_testers/, 'not made testers');
+  assert.doesNotMatch(readable, /@/, 'no e-mail addresses in the public repository');
+
   const ui = read('../src/components/LoungeAdminActivity.tsx');
   assert.match(ui, /room\.fullView \|\| room\.reportCount/, 'a room without reports has no button to open it');
 
