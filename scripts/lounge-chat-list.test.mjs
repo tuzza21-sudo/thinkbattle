@@ -27,7 +27,7 @@ test('the open chat sidebar goes with the page, and the folded rail stays fixed 
   assert.match(folded, /position:fixed; left:14px; top:96px;/, 'folded: fixed on the screen');
 });
 
-test('the persona of a conversation: picked on the character\'s page and in the conversation\'s settings (2026-11-18)', () => {
+test('the persona of a conversation: picked on the character\'s page before it starts, never changed during it (2026-12-02)', () => {
   const ids = ['p1', 'p2'];
   assert.deepEqual(preference.loungePersonaToApply('p2', ids), { id: 'p2' });
   assert.deepEqual(preference.loungePersonaToApply('none', ids), { none: true });
@@ -36,6 +36,9 @@ test('the persona of a conversation: picked on the character\'s page and in the 
   const page = read('../src/components/LoungeCharacterPage.tsx');
   assert.match(page, /<LoungePersonaPicker characterId=\{character\.id\} characterName=\{character\.name\} \/>/, 'the character page has the picker');
   const room = read('../src/components/LoungePage.tsx');
-  assert.match(room, /title="대화 속 나 \(페르소나\)"/, 'the conversation\'s settings have the choice');
+  assert.doesNotMatch(room, /대화 속 나 \(페르소나\)/, 'the conversation\'s settings have no persona choice');
   assert.match(room, /loungePersonaToApply\(loadLoungePersonaPreference\(room\.host_persona\)/, 'a new conversation takes the pick once');
+  assert.match(room, /if \(messages\.some\(message => message\.kind === 'human' \|\| message\.kind === 'host'\)\) return;/, 'only before anything is said');
+  const picker = read('../src/components/LoungePersonaPicker.tsx');
+  assert.match(picker, /setRoomId\(chat && !chat\.last_text \? chat\.room_id : null\)/, 'the picker leaves a conversation under way as it is');
 });

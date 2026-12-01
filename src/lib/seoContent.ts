@@ -1,4 +1,4 @@
-import { loungeListedCharacters as loungeCharacters, type LoungeCharacter } from './loungeCharacters';
+import { koreanWith, loungeListedCharacters as loungeCharacters, type LoungeCharacter } from './loungeCharacters';
 import { loungeHosts } from './lounge';
 import { loungeCallMinutes, loungeFreePlan, loungePhotoMonthly, loungePlans } from './loungePlans';
 
@@ -260,7 +260,7 @@ export function seoCharacterPage(character: LoungeCharacter) {
     voice,
     faq: [
       { question: `${character.name}는 실제 인물인가요?`, answer: `아니요. ${character.name}는 사석이 AI로 만든 가상의 캐릭터이고, 사진과 목소리도 AI가 만든 것입니다.` },
-      { question: `${character.name}와 전화로 대화할 수 있나요?`, answer: `네. 대화방에서 ‘음성(전화)모드’을 누르면 ${character.name}${voice ? `의 목소리(${voice})` : ''}로 실시간 대화를 할 수 있어요. 통화 시간은 이용권에 따라 달라요(Plus 월 ${callMinutes}분).` },
+      { question: `${koreanWith(character.name)} 전화로 대화할 수 있나요?`, answer: `네. 대화방에서 ‘음성(전화)모드’을 누르면 ${character.name}${voice ? `의 목소리(${voice})` : ''}로 실시간 대화를 할 수 있어요. 통화 시간은 이용권에 따라 달라요(Plus 월 ${callMinutes}분).` },
       { question: `${character.name}는 저를 기억하나요?`, answer: '네. 지난 대화에서 나눈 취향과 약속, 이야기를 기억하고 다음 대화에서 이어 갑니다. 기억은 설정에서 보고 고칠 수 있어요.' },
     ] as readonly SeoFaq[],
   };

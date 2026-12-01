@@ -3,7 +3,7 @@ import { ChevronRight, FileText, House, Info, LogIn, LogOut, MessageCircle, Pane
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import type { AppUser } from '../types';
 import { getLoungeHost, isLoungeCustomCharacterId, loungeSpokenText, type LoungeHostId } from '../lib/lounge';
-import { getLoungeCharacter } from '../lib/loungeCharacters';
+import { getLoungeCharacter, koreanWith } from '../lib/loungeCharacters';
 import { deleteLoungeChat, listLoungeChats, type LoungeChatSummary } from '../lib/loungeApi';
 import { loungeChatsInProgress } from '../lib/loungeChatList';
 import { supabase } from '../lib/supabase';
@@ -65,7 +65,7 @@ function useLoungeChats(user: AppUser | null) {
   const [deleting, setDeleting] = useState<string | null>(null);
   const load = useCallback(() => listLoungeChats().then(async rows => { setChats(await loungeChatsInProgress(rows, memberSpoke)); setError(''); }, err => setError(errorText(err))), []);
   const removeChat = async (chat: LoungeChatSummary, name: string) => {
-    if (!window.confirm(`${name}와의 대화를 삭제할까요? 대화 기록, 기억, 관계 점수가 모두 삭제되며 되돌릴 수 없어요.`)) return;
+    if (!window.confirm(`${koreanWith(name)}의 대화를 삭제할까요? 대화 기록, 기억, 관계 점수가 모두 삭제되며 되돌릴 수 없어요.`)) return;
     setDeleting(chat.room_id); setError('');
     try {
       if (!await deleteLoungeChat(chat.room_id)) throw new Error('이미 삭제되었거나 삭제할 수 없는 대화예요.');

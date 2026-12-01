@@ -238,6 +238,9 @@
 .lounge-creator-upload { margin-top:18px; padding-top:14px; border-top:1px solid var(--c-line); }
 .lounge-creator-upload label.lounge-character-secondary { cursor:pointer; }
 .lounge-creator-upload label.lounge-character-secondary.disabled { opacity:.5; cursor:default; }
+/* Right after saving (2026-12-02): the way into the conversation, or to the portrait it needs. */
+.lounge-creator-next { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:14px; }
+.lounge-creator-next p { flex-basis:100%; margin:0; font-size:13px; line-height:1.6; }
 .lounge-creator-notice { margin:18px 0 0; padding:12px 14px; border-radius:12px; font-size:13px; line-height:1.6; }
 .lounge-creator-notice.done { background:#e8efe0; color:#2f4a2f; }
 .lounge-creator-notice.error { background:#f8e4dc; color:#8a3a26; }

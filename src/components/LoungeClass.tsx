@@ -4,6 +4,7 @@ import { requestLoungeClassPick, requestLoungeClassSpot } from '../lib/loungeApi
 import { loungeClasses, loungeTravelTrips, loungeClassScene, loungeClassSpots, loungeClassExercises, loungeClassItem, loungeClassSites, loungeClassWorks, readLoungeClassState, type LoungeClassKind, type LoungeClassState } from '../lib/loungeClass';
 import type { LoungeArtWork, LoungeClassImage, LoungeTravelSite, LoungeTravelSpot, LoungeTravelTripId, LoungeWritingExercise } from '../lib/loungeClassContent';
 import { loungeJapanMap, loungeJapanMapPoint } from '../lib/loungeJapanContent';
+import { koreanObject } from '../lib/loungeCharacters';
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : '잠시 연결이 어려워요. 다시 시도해 주세요.';
 const plain = (text: string) => text.replace(/\s+/g, ' ').trim();
@@ -153,7 +154,7 @@ function LoungeClassBoard({ kind, trip = 'italy', roomId, state, onPicked, onClo
         : exercise ? <ExerciseDetail exercise={exercise} start={start(exercise.id, '이 과제로 쓰기')} />
         : kind === 'travel' ? <div className="lounge-memory-panel">
           <div className="lounge-memory-tabs lounge-class-tabs" role="tablist">{travel.tabs.map(({ name }) => <button key={name} type="button" role="tab" aria-selected={city === name} className={city === name ? 'active' : ''} onClick={() => setCity(name)}>{name}</button>)}</div>
-          <p className="lounge-memory-note">{travel.tabs.find(tab => tab.name === city)?.note} {travel.stop}를 눌러 배경과 역사, 꼭 볼 것을 보고 탐험을 시작해요.</p>
+          <p className="lounge-memory-note">{travel.tabs.find(tab => tab.name === city)?.note} {koreanObject(travel.stop)} 눌러 배경과 역사, 꼭 볼 것을 보고 탐험을 시작해요.</p>
           <RegionMap sites={townsHere} traits={travel.tabs.find(tab => tab.name === city)?.traits} onOpen={setView} />
           <ul className="lounge-class-grid">{townsHere.map(item => <li key={item.id}><button type="button" onClick={() => setView(item.id)}>
             {item.image ? <img src={item.image.src} alt="" loading="lazy" /> : <span className="lounge-class-noimage"><Landmark size={22} /></span>}
