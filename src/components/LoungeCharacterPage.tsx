@@ -12,9 +12,8 @@ import { LoungeHostPortrait } from './LoungeHostPortrait';
 import { LoungeCharacterGallery } from './LoungeCharacterGallery';
 import { LoungePersonaPicker } from './LoungePersonaPicker';
 import { LoungeStoryStart } from './LoungeStoryStart';
-import { LoungeLessonStart } from './LoungeLesson';
-import { LoungeTrainingStart } from './LoungeTraining';
-import { LoungeClassStart } from './LoungeClass';
+import { LoungePracticeButton, LoungePracticeNotes } from './LoungePracticeStart';
+import { loungePracticeOffers } from './loungePracticeOffers';
 import { loungeTravelStartLabels } from '../lib/loungeClass';
 import { useLoungeScenarios } from '../lib/useLoungeScenarios';
 import './LoungeCharacter.css';
@@ -78,6 +77,9 @@ export function LoungeCharacterPage({ id, user }: { id: string; user: AppUser | 
   // Who the member is in the conversation: at the right of the start button (2026-11-20).
   const picker = user && !user.isAnonymous ? <LoungePersonaPicker characterId={character.id} characterName={character.name} /> : null;
   const moves = config && (character.wins?.length > 0 || character.losses?.length > 0);
+  // A lesson, a training or a class: its button sits next to the start button, what it is under the stories (2026-12-01).
+  const offers = made ? [] : loungePracticeOffers(character.id);
+  const startExtra = <>{offers.map(offer => <LoungePracticeButton key={offer.key} offer={offer} user={user} />)}{picker}</>;
 
   return <main className={`lounge-character ${night ? 'night' : ''}`} style={{ '--character-accent': host.color } as CSSProperties}>
     <nav className="lounge-character-nav" aria-label="라운지의 인물들">
@@ -98,14 +100,15 @@ export function LoungeCharacterPage({ id, user }: { id: string; user: AppUser | 
         <p className="lounge-character-tagline">{character.tagline}</p>
         {profile && <ul className="lounge-character-chips">{profile.traits.map(trait => <li key={trait}>{trait}</li>)}</ul>}
         {profile && <p className="lounge-character-summary">{profile.summary}</p>}
-        <dl className="lounge-character-facts">
+        {/* The summary above already says what a built-in character does; the role is written out for a member's own. */}
+        {!profile && <dl className="lounge-character-facts">
           <div><dt>하는 일</dt><dd>{character.role}</dd></div>
           {made && <div><dt>관계</dt><dd>{host.tag}</dd></div>}
-        </dl>
+        </dl>}
         {made ? <>
           {custom.row && <CustomActions row={custom.row} user={user} />}
           {picker && <div className="lounge-character-actions">{picker}</div>}
-        </> : <><LoungeStoryStart scenarios={scenarios} user={user} extra={picker} label={loungeTravelStartLabels[character.id]} /><LoungeLessonStart characterId={character.id} user={user} /><LoungeTrainingStart characterId={character.id} user={user} /><LoungeClassStart characterId={character.id} user={user} /></>}
+        </> : <><LoungeStoryStart scenarios={scenarios} user={user} extra={startExtra} label={loungeTravelStartLabels[character.id]} /><LoungePracticeNotes offers={offers} /></>}
       </div>
     </section>
 

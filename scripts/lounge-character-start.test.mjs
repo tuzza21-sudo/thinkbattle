@@ -19,7 +19,11 @@ test('the ringback is scheduled whole on the audio clock, with soft rings that n
 
 test('a character\'s page starts a conversation from small story cards under the button, and the persona is made and picked in one sheet (2026-11-20)', () => {
   const page = read('src/components/LoungeCharacterPage.tsx');
-  assert.match(page, /<LoungeStoryStart scenarios=\{scenarios\} user=\{user\} extra=\{picker\} label=\{loungeTravelStartLabels\[character\.id\]\} \/>/, 'the persona button is beside the start button');
+  assert.match(page, /<LoungeStoryStart scenarios=\{scenarios\} user=\{user\} extra=\{startExtra\} label=\{loungeTravelStartLabels\[character\.id\]\} \/>/, 'the persona button is beside the start button');
+  // 2026-12-01: a lesson, training or class has its button there too, between them; what it is shows once, under the stories.
+  assert.match(page, /const startExtra = <>\{offers\.map\(offer => <LoungePracticeButton key=\{offer\.key\} offer=\{offer\} user=\{user\} \/>\)\}\{picker\}<\/>;/);
+  assert.match(page, /<LoungePracticeNotes offers=\{offers\} \/>/);
+  assert.match(page, /\{!profile && <dl className="lounge-character-facts">/, 'the role is not said again under a built-in character\'s summary');
   assert.doesNotMatch(page, /LoungeScenarioCards|toStories|scrollIntoView/, 'the button no longer scrolls down to a section');
   assert.doesNotMatch(page, /대화 시작하기/, 'the section below is gone');
   const start = read('src/components/LoungeStoryStart.tsx');

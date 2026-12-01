@@ -1,10 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, BookOpen, ChevronDown, ChevronUp, ExternalLink, Info, Maximize2, Feather, Landmark, LoaderCircle, MapPin, Newspaper, Palette, X } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
-import type { AppUser } from '../types';
-import { requestLoungeClassPick, requestLoungeClassSpot, startLoungeScenario } from '../lib/loungeApi';
-import { getLoungeCharacter } from '../lib/loungeCharacters';
-import { isLoungeTravelCompanion, loungeClasses, loungeClassTrip, loungeTravelTrips, loungeClassScene, loungeClassSpots, loungeClassExercises, loungeClassItem, loungeClassOf, loungeClassSites, loungeClassWorks, readLoungeClassState, type LoungeClassKind, type LoungeClassState } from '../lib/loungeClass';
+import { requestLoungeClassPick, requestLoungeClassSpot } from '../lib/loungeApi';
+import { loungeClasses, loungeTravelTrips, loungeClassScene, loungeClassSpots, loungeClassExercises, loungeClassItem, loungeClassSites, loungeClassWorks, readLoungeClassState, type LoungeClassKind, type LoungeClassState } from '../lib/loungeClass';
 import type { LoungeArtWork, LoungeClassImage, LoungeTravelSite, LoungeTravelSpot, LoungeTravelTripId, LoungeWritingExercise } from '../lib/loungeClassContent';
 import { loungeJapanMap, loungeJapanMapPoint } from '../lib/loungeJapanContent';
 
@@ -284,41 +281,3 @@ export function LoungeClassCritique({ text, kind, storyState }: { text: string; 
   return <div className="lounge-lesson-feedback lounge-class-critique" role="note" aria-label="첨삭"><LoungeClassCritiqueBody critique={critique} kind={kind} /></div>;
 }
 
-/** The class's way in, on the story character's page: apart from the stories, a class with the same person. */
-export function LoungeClassStart({ characterId, user }: { characterId: string; user: AppUser | null }) {
-  const navigate = useNavigate();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const id = loungeClassOf(characterId);
-  const name = getLoungeCharacter(characterId)?.name ?? '';
-  // A travel companion's trip is in its story, started just above (2026-11-28); 한지오's and 민서하's old classes are not offered.
-  if (isLoungeTravelCompanion(characterId)) {
-    const trip = loungeTravelTrips[loungeClassTrip(characterId)];
-    return <div className="lounge-lesson-start">
-      <div className="lounge-lesson-start-head"><MapPin size={18} /><b>{name}와 함께하는 {loungeClassLabel('travel', loungeClassTrip(characterId))}</b><span>이야기 안에서</span></div>
-      <ul>{trip.points.map(point => <li key={point}>{point}</li>)}</ul>
-      <small>위의 이야기로 시작하면 대화 중에 입력창 위 '{trip.board}'에서 {trip.stop}을 골라 함께 걸어요. 따로 여는 수업이 아니라, 대화와 관계가 그대로 이어지는 여행이에요.</small>
-    </div>;
-  }
-  if (!id) return null;
-  const entry = loungeClasses[id];
-  const start = async () => {
-    if (!user || busy) return;
-    setBusy(true); setError('');
-    try { navigate(`/lounge/${await startLoungeScenario(entry.scenario, user.nickname)}`); }
-    catch (err) { setError(errorText(err)); setBusy(false); }
-  };
-  const Icon = entry.kind === 'travel' ? MapPin : entry.kind === 'art' ? Palette : entry.kind === 'logical' ? Newspaper : Feather;
-  const points = entry.kind === 'travel' ? loungeTravelTrips[loungeClassTrip(id)].points
-    : entry.kind === 'art' ? ['인상주의부터 팝아트, 한국 추상까지 근현대 대표 작가의 작품을 골라요.', '작품마다 시대와 배경, 보는 법, 의미를 보여 줘요.', '선우령이 먼저 무엇이 보이는지 묻고, 함께 해석해요.']
-    : entry.kind === 'logical' ? ['주장 한 문장, 근거 세 개, 반론 먼저, 칼럼 첫 문단 같은 과제를 골라 써요.', '쓴 글에는 주장·근거·반론·구조를 매긴 첨삭 카드가 붙어요.', '기자의 눈으로 고칠 곳과 다시 쓴 예를 받아요.']
-    : ['오감 묘사, 이름 없는 감정, 보내지 않을 편지 같은 과제를 골라 써요.', '쓴 글에는 감각·절제·리듬·여운을 매긴 첨삭 카드가 붙어요.', '편집자의 눈으로 살아 있는 문장과 덜어 낼 곳을 짚어 줘요.'];
-  return <div className="lounge-lesson-start">
-    <div className="lounge-lesson-start-head"><Icon size={18} /><b>{name}의 {entry.label} 클래스</b><span>무료 체험</span></div>
-    <ul>{points.map(point => <li key={point}>{point}</li>)}</ul>
-    {user ? <button type="button" className="lounge-character-cta" disabled={busy} onClick={() => void start()}>{busy ? <LoaderCircle size={17} className="lounge-spin" /> : <Icon size={17} />}클래스 시작하기</button>
-      : <Link to="/" className="lounge-character-cta"><Icon size={17} />로그인하고 시작하기</Link>}
-    <small>클래스는 이야기와 따로 진행돼요. 수업에서는 연애 이야기 없이 배움에만 집중해요.</small>
-    {error && <p className="lounge-creator-notice error" role="alert">{error}</p>}
-  </div>;
-}
