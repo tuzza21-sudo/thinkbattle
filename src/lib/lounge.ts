@@ -1194,3 +1194,38 @@ export const previewHostReply = (hostId: LoungeHostId, text: string, solo = fals
     ? `“${quote}” 얘기, 더 듣고 싶은데요? 그때 가장 웃겼거나 기억에 남은 순간은 뭐였어요?`
     : `“${quote}” 얘기, 더 듣고 싶은데요? 그때 옆에 친구가 있었다면 뭐라고 했을까요? 다른 분들도 비슷한 경험 있으세요?`;
 };
+
+/**
+ * A model's JSON answer read leniently (2026-12-01). DeepSeek's JSON mode broke about one reply in five after a fourth key
+ * (inner_after) joined the chat reply on 2026-11-30, mostly by closing the object after `text` and writing the rest after it
+ * (`…"text":"…"}\n,"inner_voice":"…"}`); a broken answer was asked again, and a turn took twice as long. Tried in order: the
+ * answer as it is (a code fence round it is not part of it), the object closed too early, a whole object with something
+ * after it, and an answer cut off (its open string and objects closed). Undefined when none of them reads.
+ */
+export function readLoungeModelJson(output: string): unknown {
+  const bare = output.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  const read = (text: string): { value: unknown } | undefined => { try { return { value: JSON.parse(text) }; } catch { return undefined; } };
+  const whole = read(bare);
+  if (whole) return whole.value;
+  // Where the outer object closes (each time), and what is still open at the end of the answer.
+  const open: string[] = [], outerCloses: number[] = [];
+  let inString = false, escaped = false;
+  for (let index = 0; index < bare.length; index++) {
+    const char = bare[index];
+    if (inString) { if (escaped) escaped = false; else if (char === '\\') escaped = true; else if (char === '"') inString = false; continue; }
+    if (char === '"') inString = true;
+    else if (char === '{' || char === '[') open.push(char === '{' ? '}' : ']');
+    else if ((char === '}' || char === ']') && open.length) { open.pop(); if (!open.length) outerCloses.push(index); }
+  }
+  // Closed too early: an outer closing brace that a comma and another key follow is taken out (never an inner one,
+  // which would move the next key into the object before it).
+  for (const at of outerCloses) {
+    if (!/^\s*,\s*"[A-Za-z_][A-Za-z0-9_]*"\s*:/.test(bare.slice(at + 1))) continue;
+    const fixed = read(bare.slice(0, at) + bare.slice(at + 1));
+    if (fixed) return fixed.value;
+  }
+  const firstEnd = outerCloses[0] ?? -1;
+  if (firstEnd >= 0) { const first = read(bare.slice(0, firstEnd + 1)); if (first) return first.value; }
+  if (open.length) { const closed = read(`${bare}${inString ? '"' : ''}${[...open].reverse().join('')}`); if (closed) return closed.value; }
+  return undefined;
+}

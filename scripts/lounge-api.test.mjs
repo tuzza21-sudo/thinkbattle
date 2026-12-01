@@ -6235,3 +6235,18 @@ test("a lesson's hint and skip buttons are not graded by a model, and Haiku on O
   assert.ok(api.includes('if (callTurn || practiceHost) return [];'));
   assert.ok(api.includes('recent.slice(-(practiceRoom ? loungePracticeRecent : memoryLimits.recent))'));
 });
+
+test('a model\'s broken JSON reply is read, not asked again: closed too early, something after it, cut off (2026-12-01)', () => {
+  const read = lounge.readLoungeModelJson;
+  // The shape DeepSeek wrote after inner_after joined the reply (beta06, 2026-11-30): the object closed after text.
+  const early = '{"character_life":{"doing":"걷는 중","mood":"들뜸"},"text":"그보다 궁금한 건요?"}\n,"inner_voice":"베네치아 얘기 꺼낸 순간부터 계획이 있었다.","inner_after":"그보다 궁금한 건요?"}';
+  assert.deepEqual(read(early), { character_life: { doing: '걷는 중', mood: '들뜸' }, text: '그보다 궁금한 건요?', inner_voice: '베네치아 얘기 꺼낸 순간부터 계획이 있었다.', inner_after: '그보다 궁금한 건요?' });
+  assert.deepEqual(read('```json\n{"text":"안녕"}\n```'), { text: '안녕' }, 'a code fence');
+  assert.deepEqual(read('{"text":"안녕","inner_voice":""}\n{"text":"또"}'), { text: '안녕', inner_voice: '' }, 'something after a whole object');
+  assert.deepEqual(read('{"character_life":{"doing":"앉아 있다"},"text":"오늘은 여기까지 할게요'), { character_life: { doing: '앉아 있다' }, text: '오늘은 여기까지 할게요' }, 'cut off');
+  assert.deepEqual(read('{"text":"그가 \\"}\\" 라고 썼다","inner_voice":"x"}'), { text: '그가 "}" 라고 썼다', inner_voice: 'x' }, 'braces inside a string are text');
+  assert.equal(read('그냥 문장'), undefined);
+  const api = readFileSync(new URL('../api/lounge.ts', import.meta.url), 'utf8');
+  assert.match(api, /const read = readLoungeModelJson\(output\);/);
+  assert.match(api, /중괄호는 마지막 키 뒤에서 한 번만 닫는다/);
+});
