@@ -1,6 +1,6 @@
 import { supabase } from './supabase';
 import { loungeLessonLevel, loungeLessonPurposeColumn, parseLoungeLessonWords, readLoungeLessonProfile, type LoungeLessonItem, type LoungeLessonLevel, type LoungeLessonProfile } from './loungeLesson';
-import { requestLoungeLessonEnrich, requestLoungeLessonSituation, requestLoungeLessonSituationEdit } from './loungeApi';
+import { requestLoungeLessonEnrich, requestLoungeLessonGoal, requestLoungeLessonSituation, requestLoungeLessonSituationEdit } from './loungeApi';
 
 /** A correction from a lesson (lounge_english_attempts): what the member said and how it reads better. */
 export type LoungeLessonNote = { id: number; said: string; better: string; polished: string; why: string; verdict: string; created_at: string; item_id: string | null;
@@ -116,6 +116,11 @@ export async function importLoungeLessonWords(words: ReadonlyArray<{ expression:
   }
   if (!result.added && !result.existing && result.failed) failed({ message: result.reason, code: '' });
   return result;
+}
+
+/** Expressions written for the goal just saved (purpose and topics); they lead the lesson. A failure leaves the lesson as it was. */
+export async function makeLoungeLessonGoal(roomId: string) {
+  return requestLoungeLessonGoal(roomId).catch(() => ({ title: '', items: [] }));
 }
 
 /** Expressions written for a situation the member told; they come first in the next lesson turn. */

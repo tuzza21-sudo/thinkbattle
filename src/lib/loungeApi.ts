@@ -282,6 +282,8 @@ export function saveLoungeInnerVoice(value: 'on' | 'off') { try { localStorage.s
 /** Three replies the member could say next in a one-to-one conversation. */
 /** 영어 수업: the expressions for a situation the member told, saved in their 단어장 (see loungeLesson.ts). */
 export const requestLoungeLessonSituation = (roomId: string, situation: string) => apiRequest({ action: 'lesson-situation', roomId, situation }) as Promise<{ title: string; items: import('./loungeLesson').LoungeLessonItem[] }>;
+/** 영어 수업: expressions written for the goal just saved, which lead the lesson (2026-12-01). */
+export const requestLoungeLessonGoal = (roomId: string) => apiRequest({ action: 'lesson-goal', roomId }) as Promise<{ title: string; items: import('./loungeLesson').LoungeLessonItem[] }>;
 /** 영어 수업 학습 보드: importance, difficulty and a situation written for the member's expressions that have none yet. */
 /** 실전 훈련: a new negotiation or interview in the member's training room (see loungeTraining.ts); returns the room's new state. */
 /** 클래스: the assignment, site or work the member picked on the class board (see loungeClass.ts); returns the room's new state. */
