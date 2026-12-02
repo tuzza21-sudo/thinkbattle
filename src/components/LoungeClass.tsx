@@ -1,9 +1,10 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState, type CSSProperties } from 'react';
 import { ArrowLeft, ArrowRight, BookOpen, ChevronDown, ChevronUp, ExternalLink, Info, Maximize2, Feather, Landmark, LoaderCircle, MapPin, Newspaper, Palette, X } from 'lucide-react';
 import { requestLoungeClassPick, requestLoungeClassSpot } from '../lib/loungeApi';
 import { loungeClasses, loungeTravelTrips, loungeClassScene, loungeClassSpots, loungeClassExercises, loungeClassItem, loungeClassSites, loungeClassWorks, readLoungeClassState, type LoungeClassKind, type LoungeClassState } from '../lib/loungeClass';
 import type { LoungeArtWork, LoungeClassImage, LoungeTravelSite, LoungeTravelSpot, LoungeTravelTripId, LoungeWritingExercise } from '../lib/loungeClassContent';
 import { loungeJapanMap, loungeJapanMapPoint } from '../lib/loungeJapanContent';
+import { loungeParkMapPoint } from '../lib/loungeParkMap';
 import { koreanObject } from '../lib/loungeCharacters';
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : '잠시 연결이 어려워요. 다시 시도해 주세요.';
@@ -19,27 +20,35 @@ const barBoardName = (kind: LoungeClassKind, trip: LoungeTravelTripId = 'italy')
 // Bars the member folded, kept outside the component so a redraw of the room page does not open them again.
 const foldedBars = new Set<string>();
 
-/** Where a place is in Japan (2026-11-28, by the owner): a small map with a dot, in the town board and the town's guide,
- *  never over the chat (it took too much room there, owner 2026-11-28). */
+/** Where a place is on its map: Japan's one map, or the map of a park's region (2026-12-02, by the owner: as the Japanese trip does). */
+type MapPlace = { src: string; alt: string; left: number; top: number; /** The region map's own width, for the wide ones. */ width?: number };
+function mapPlace(site: LoungeTravelSite): MapPlace | null {
+  if (!site.geo) return null;
+  if (site.trip === 'japan') { const { left, top } = loungeJapanMapPoint(site.geo); return { src: loungeJapanMap.src, alt: '일본 지도', left, top }; }
+  if (site.trip === 'parks') { const point = loungeParkMapPoint(site.city, site.geo); return point ? { src: point.src, alt: `${site.city} 지도`, left: point.left, top: point.top, width: point.width } : null; }
+  return null;
+}
+const mapWidth = (place: MapPlace, cap: number) => place.width ? { '--map-w': `${Math.min(place.width, cap)}px` } as CSSProperties : undefined;
+
+/** Where a place is (Japan 2026-11-28, the parks 2026-12-02, by the owner): a small map with a dot, in the board and the place's
+ *  guide, never over the chat (it took too much room there, owner 2026-11-28). */
 function TripMap({ site }: { site: LoungeTravelSite }) {
-  if (site.trip !== 'japan' || !site.geo) return null;
-  const { left, top } = loungeJapanMapPoint(site.geo);
-  return <figure className="lounge-class-map" aria-label={`${site.name}의 위치`}>
-    <div><img src={loungeJapanMap.src} alt="일본 지도" /><span className="lounge-class-map-dot" style={{ left: `${left}%`, top: `${top}%` }} /></div>
+  const place = mapPlace(site);
+  if (!place) return null;
+  return <figure className={`lounge-class-map${place.width ? ' wide' : ''}`} style={mapWidth(place, 300)} aria-label={`${site.name}의 위치`}>
+    <div><img src={place.src} alt={place.alt} /><span className="lounge-class-map-dot" style={{ left: `${place.left}%`, top: `${place.top}%` }} /></div>
     <figcaption><b>{site.name}</b><small>{site.local}</small></figcaption>
   </figure>;
 }
 
-/** The towns of one region tab as dots on the map (each opens that town), and beside it what to know about the region
- *  (owner 2026-11-28: its character, not the list of towns again). */
+/** The places of one region tab as dots on the map (each opens that place), and beside it what to know about the region
+ *  (owner 2026-11-28: its character, not the list of places again). */
 function RegionMap({ sites, traits, onOpen }: { sites: LoungeTravelSite[]; traits?: ReadonlyArray<{ label: string; text: string }>; onOpen: (id: string) => void }) {
-  const placed = sites.filter(site => site.trip === 'japan' && site.geo);
+  const placed = sites.flatMap(site => { const place = mapPlace(site); return place ? [{ site, place }] : []; });
   if (!placed.length) return null;
-  return <figure className="lounge-class-map region" aria-label="이 지역 마을의 위치와 특색">
-    <div><img src={loungeJapanMap.src} alt="일본 지도" />{placed.map(site => {
-      const { left, top } = loungeJapanMapPoint(site.geo!);
-      return <button key={site.id} type="button" className="lounge-class-map-dot" style={{ left: `${left}%`, top: `${top}%` }} title={site.name} aria-label={`${site.name} 보기`} onClick={() => onOpen(site.id)} />;
-    })}</div>
+  const first = placed[0].place;
+  return <figure className={`lounge-class-map region${first.width ? ' wide' : ''}`} style={mapWidth(first, 380)} aria-label="이 지역 장소의 위치와 특색">
+    <div><img src={first.src} alt={first.alt} />{placed.map(({ site, place }) => <button key={site.id} type="button" className="lounge-class-map-dot" style={{ left: `${place.left}%`, top: `${place.top}%` }} title={site.name} aria-label={`${site.name} 보기`} onClick={() => onOpen(site.id)} />)}</div>
     {traits?.length ? <figcaption><dl>{traits.map(trait => <div key={trait.label}><dt>{trait.label}</dt><dd>{trait.text}</dd></div>)}</dl></figcaption> : null}
   </figure>;
 }
