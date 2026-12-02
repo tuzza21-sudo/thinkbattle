@@ -6250,3 +6250,10 @@ test('a model\'s broken JSON reply is read, not asked again: closed too early, s
   assert.match(api, /const read = readLoungeModelJson\(output\);/);
   assert.match(api, /중괄호는 마지막 키 뒤에서 한 번만 닫는다/);
 });
+
+// 2026-12-02 (by the owner): a travel companion's voice conversation is the same scene beside the member, never a phone call between two far places.
+test('a travel companion call is always together', () => {
+  const api = readFileSync(new URL('../api/lounge.ts', import.meta.url), 'utf8');
+  assert.ok(api.includes('const callTogether = phoneCall && (travelRoom || loungeCallTogether('), 'travelRoom makes the call a same-scene one');
+  assert.ok(api.indexOf('const travelRoom =') < api.indexOf('const callTogether ='), 'travelRoom is known before the call is decided');
+});
