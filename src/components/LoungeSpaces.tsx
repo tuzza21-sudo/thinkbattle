@@ -216,7 +216,7 @@ export function LoungeHome({ user, onGuestRequest }: { user: AppUser | null; onG
       <header className={`lounge-home-subhead with-action ${loungeGroupRoomsEnabled ? '' : 'lounge-home-intro'}`}>
         <div>
           <h2 id="lounge-cast-title">{loungeGroupRoomsEnabled ? '대화를 도와줄 캐릭터' : '실전 체험하기'}</h2>
-          {loungeGroupRoomsEnabled && <p>대화방을 만들 때 함께할 캐릭터를 골라요. 둘이서만 이야기할 수도 있어요.</p>}
+          <p>{loungeGroupRoomsEnabled ? '대화방을 만들 때 함께할 캐릭터를 골라요. 둘이서만 이야기할 수도 있어요.' : '그 분야의 사람과 직접 대화하며 배워요.'}</p>
         </div>
         <Link to="/lounge/create" className="lounge-home-create"><Plus size={16} /> 캐릭터 추가하기</Link>
       </header>
