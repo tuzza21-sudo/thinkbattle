@@ -1542,3 +1542,34 @@ button.lounge-class-map-dot { padding:0; border:0; cursor:pointer; }
 .lounge-class-map.region dl { display:grid; gap:7px; margin:0; }
 .lounge-class-map.region dt { font-size:11px; font-weight:700; opacity:.7; }
 .lounge-class-map.region dd { margin:1px 0 0; font-size:12px; line-height:1.5; }
+
+/* ── Direction A (2026-12-02, by the owner) for the conversation's chrome: the buttons, the input bar and the settings menu.
+   The bubbles, the scene and the fonts stay exactly as they are (owner, 2026-12-02); the chrome keeps its glass so it sits with
+   them, but takes A's measures: 10px corners, 12px labels, one warm accent instead of the call button's green. ── */
+.lounge-page.has-room .lounge-room-top-actions button { gap:5px; padding:8px 12px; border:1px solid #ffffff2e; border-radius:10px; background:#12100e59; -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); font-size:12px; font-weight:500; }
+.lounge-page.has-room .lounge-room-top-actions button:hover { background:#12100e8c; }
+.lounge-page.has-room .lounge-room-controls :is(.lounge-mic-button,.lounge-ask-button,.lounge-start-button) { border-radius:10px; border-color:#ffffff2e; background:#12100e59; -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); font-size:12px; font-weight:500; }
+.lounge-page.has-room .lounge-room-controls :is(.lounge-mic-button,.lounge-ask-button,.lounge-start-button):hover:not(:disabled) { background:#12100e8c; }
+.lounge-page.has-room .lounge-mic-button.lounge-call-start,.lounge-page.has-room .lounge-participant-controls .lounge-mic-button.lounge-call-start { border:0; border-radius:10px; background:#d9b47c; color:#1a140e; font-size:13px; font-weight:700; -webkit-backdrop-filter:none; backdrop-filter:none; }
+.lounge-page.has-room .lounge-mic-button.lounge-call-start:hover:not(:disabled) { background:#e6c48f; }
+@keyframes lounge-call-start-pulse { 0% { box-shadow:0 0 0 0 #d9b47c80,0 6px 18px #d9b47c33; } 70%,100% { box-shadow:0 0 0 12px #d9b47c00,0 6px 18px #d9b47c33; } }
+.lounge-page.has-room .lounge-chat-composer { border-radius:14px; border-color:#ffffff33; }
+.lounge-page.has-room .lounge-chat-composer > button[type=submit] { border-radius:10px; }
+.lounge-page.has-room .lounge-chat-composer :is(.lounge-chat-action,.lounge-chat-mic) { border-radius:8px; font-size:12px; }
+.lounge-chat-settings-menu { border-color:#ffffff1f; border-radius:14px; background:#1a1612f5; box-shadow:0 16px 36px #0000008c; color:#ede6dc; }
+.lounge-page.has-room .lounge-room-top-actions .lounge-chat-settings-items button { font-size:13px; border-radius:8px; }
+.lounge-chat-settings-items small,.lounge-chat-settings-choice small { opacity:1; color:#a39684; }
+.lounge-chat-settings-choice { border-top-color:#ffffff14; }
+.lounge-chat-settings-choice legend { opacity:1; color:#a39684; font-weight:600; }
+@media (max-width:760px) {
+  .lounge-page.has-room .lounge-room-top-actions button { padding:7px 10px; font-size:11px; }
+  .lounge-page.has-room .lounge-room-controls :is(.lounge-mic-button,.lounge-ask-button,.lounge-start-button) { font-size:11px; }
+  .lounge-page.has-room .lounge-mic-button.lounge-call-start,.lounge-page.has-room .lounge-participant-controls .lounge-mic-button.lounge-call-start { font-size:12px; }
+}
+/* The one-to-one bottom row (its own sizes above): A's corners, and 12px labels on a wide screen instead of 10px. */
+@media (min-width:761px) and (min-height:501px) {
+  .lounge-page.has-room .lounge-one-to-one .lounge-participant-controls .lounge-room-controls button:not([role=menuitemradio]) { padding:8px 12px; border-radius:10px; font-size:12px; }
+}
+@media (max-width:760px) {
+  .lounge-page.has-room .lounge-one-to-one .lounge-participant-controls .lounge-room-controls button:not([role=menuitemradio]) { border-radius:10px; }
+}

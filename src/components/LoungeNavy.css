@@ -164,3 +164,45 @@
   .lounge-navy:not(.has-room) .lounge-cast-card strong { font-size:14px; }
   .lounge-navy:not(.has-room) .lounge-cast-card small { font-size:12px; }
 }
+
+/* ── Direction A (2026-12-02): the character page, pricing and settings ── */
+/* Character page: the line under the name and the tagline as text, not boxed; flat trait chips; one filled button. */
+.lounge-navy .lounge-character-eyebrow { padding:0; border-radius:0; background:none; color:var(--n-accent); font-size:12px; font-weight:600; letter-spacing:.2px; }
+.lounge-navy .lounge-character-head h1 small { color:var(--n-muted); font-size:15px; font-weight:500; }
+.lounge-navy .lounge-character-tagline { padding:0; border-left:0; border-radius:0; background:none; font-size:18px; font-weight:600; line-height:1.65; letter-spacing:-.3px; }
+.lounge-navy .lounge-character-chips li { padding:4px 9px; border:0; border-radius:6px; background:var(--n-surface-2); color:var(--n-text-2); font-size:12px; font-weight:500; }
+.lounge-navy .lounge-character .lounge-character-cta { border-radius:var(--n-radius-m); background:var(--n-accent); color:var(--n-on-accent); font-weight:600; }
+.lounge-navy .lounge-character .lounge-character-cta:hover:not(:disabled) { background:var(--n-accent-hover); }
+.lounge-navy .lounge-character-actions>button.lounge-character-cta { border-radius:var(--n-radius-m); font-size:15px; box-shadow:none; }
+.lounge-navy .lounge-character .lounge-character-secondary { border-color:var(--n-line-2); border-radius:var(--n-radius-m); background:transparent; }
+.lounge-navy .lounge-character .lounge-character-secondary:hover { background:var(--n-surface-2); }
+.lounge-navy .lounge-practice-button { border:1px solid var(--n-line-2); border-radius:var(--n-radius-m); background:transparent; color:var(--n-text); }
+.lounge-navy .lounge-practice-button:hover:not(:disabled) { background:var(--n-surface-2); }
+.lounge-navy .lounge-practice-button svg { color:var(--n-muted); }
+.lounge-navy .lounge-practice-button small { color:var(--n-accent); font-weight:600; }
+.lounge-navy .lounge-persona-pick-button { border-color:var(--n-line-2); border-radius:var(--n-radius-m); color:var(--n-text); }
+.lounge-navy .lounge-persona-pick-button:hover { background:var(--n-surface-2); }
+.lounge-navy .lounge-persona-pick-button i { color:var(--n-muted); opacity:1; }
+.lounge-navy .lounge-story-chips button { border-color:var(--n-line-2); border-radius:8px; background:transparent; font-size:13px; font-weight:500; }
+.lounge-navy .lounge-story-chips button:hover:not(:disabled) { border-color:var(--n-line-2); background:var(--n-surface-2); }
+.lounge-navy .lounge-story-chips button[aria-pressed="true"] { border-color:transparent; background:var(--n-surface-3); color:var(--n-accent); box-shadow:inset 0 0 0 1px #d9b47c47; }
+.lounge-navy .lounge-story-summary { border-radius:12px; background:var(--n-surface); }
+/* The gallery's tabs: the same quiet rail as the home's field tabs. */
+.lounge-navy .lounge-gallery-tabs { width:max-content; max-width:100%; gap:2px; padding:4px; border:1px solid var(--n-line); border-radius:12px; background:var(--n-surface); }
+.lounge-navy .lounge-gallery-tabs button { padding:7px 14px; border:0; border-radius:9px; background:transparent; color:var(--n-muted); font-size:12px; font-weight:500; }
+.lounge-navy .lounge-gallery-tabs button:hover { color:var(--n-text); background:var(--n-surface-2); }
+.lounge-navy .lounge-gallery-tabs button[aria-selected="true"] { background:var(--n-surface-3); color:var(--n-accent); font-weight:600; box-shadow:inset 0 0 0 1px #d9b47c47; }
+.lounge-navy .lounge-gallery-tabs span { color:var(--n-muted); }
+
+/* Pricing: quiet method buttons, the paid plan's button filled. */
+.lounge-navy:not(.has-room) .lounge-pricing-methods > span { color:var(--n-muted); font-size:12px; font-weight:600; }
+.lounge-navy:not(.has-room) .lounge-pricing-methods button { padding:7px 14px; border-color:var(--n-line); border-radius:9px; background:transparent; color:var(--n-muted); font-size:12px; font-weight:500; }
+.lounge-navy:not(.has-room) .lounge-pricing-methods button:hover { color:var(--n-text); background:var(--n-surface-2); }
+.lounge-navy:not(.has-room) .lounge-pricing-methods button.active { border-color:transparent; background:var(--n-surface-3); color:var(--n-accent); font-weight:600; box-shadow:inset 0 0 0 1px #d9b47c47; }
+.lounge-navy:not(.has-room) .lounge-pricing-card { border-radius:16px; }
+.lounge-navy:not(.has-room) .lounge-pricing-card:not(.free) .lounge-pricing-cta { border-color:var(--n-accent); background:var(--n-accent); color:var(--n-on-accent); font-weight:600; }
+.lounge-navy:not(.has-room) .lounge-pricing-card:not(.free) .lounge-pricing-cta:hover:not(:disabled) { border-color:var(--n-accent-hover); background:var(--n-accent-hover); }
+
+/* Settings: the sign-out reads as a quiet warning. */
+.lounge-navy:not(.has-room) .lounge-settings-logout { border-color:var(--n-line); border-radius:12px; color:#e0937a; font-size:13px; font-weight:600; }
+.lounge-navy:not(.has-room) .lounge-settings-logout:hover { background:var(--n-surface); }
