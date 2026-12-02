@@ -213,3 +213,34 @@ test('윤서연 reads the heart of a diary, asks one layer deeper and shows a li
   assert.deepEqual(classes.loungeWritingCritiqueSchema.required.slice(-3), ['inner', 'deeper', 'styles']);
   assert.equal(classes.loungeClassItem('emotional', 'diary').title, '오늘의 일기');
 });
+
+// 2026-12-02 (by the owner): the national-park trip shows where a park is and what its region is like, as the Japanese trip does.
+test('every park has a place on its region\'s map, every region its traits and a map file', () => {
+  const parkMap = load('../src/lib/loungeParkMap.ts');
+  const parks = classes.loungeClassSites.filter(site => site.trip === 'parks');
+  assert.equal(parks.length, 25);
+  for (const park of parks) {
+    assert.ok(Array.isArray(park.geo) && park.geo.length === 2, `${park.id} has a place`);
+    const point = parkMap.loungeParkMapPoint(park.city, park.geo);
+    assert.ok(point, `${park.id} falls on the ${park.city} map`);
+    assert.ok(point.left > 2 && point.left < 98 && point.top > 2 && point.top < 98, `${park.id} is inside the map, not on its edge (${point.left.toFixed(1)}, ${point.top.toFixed(1)})`);
+  }
+  const tabs = classes.loungeTravelTrips.parks.tabs;
+  assert.deepEqual(tabs.map(tab => tab.name), Object.keys(load('../src/lib/loungeParkMapData.ts').loungeParkMapDefs), 'a map for each region tab, in order');
+  for (const tab of tabs) {
+    assert.deepEqual(tab.traits?.map(trait => trait.label), ['성격', '계절', '이동', '알아 둘 것'], `${tab.name} has its four traits`);
+    for (const trait of tab.traits) assert.ok(trait.text.length > 30 && trait.text.length < 200, `${tab.name} ${trait.label} is a sentence or two`);
+    const map = parkMap.loungeParkMapOf(tab.name);
+    assert.ok(existsSync(fileURLToPath(new URL(`../public${map.src}`, import.meta.url))), `${map.src} exists`);
+  }
+  // Two dots of one map must not sit on each other (a dot is 10px, the maps are about 350px wide).
+  for (const tab of tabs) {
+    const here = parks.filter(park => park.city === tab.name).map(park => ({ id: park.id, ...parkMap.loungeParkMapPoint(tab.name, park.geo) }));
+    for (let i = 0; i < here.length; i++) for (let j = i + 1; j < here.length; j++) {
+      const px = Math.hypot((here[i].left - here[j].left) / 100 * here[i].width, (here[i].top - here[j].top) / 100 * here[i].height);
+      assert.ok(px > 14, `${here[i].id} and ${here[j].id} are ${px.toFixed(1)} map units apart`);
+    }
+  }
+  // The Japanese map is as it was.
+  assert.ok(classes.loungeClassSites.filter(site => site.trip === 'japan').every(site => site.geo));
+});

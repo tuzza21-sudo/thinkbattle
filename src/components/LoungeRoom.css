@@ -1573,3 +1573,9 @@ button.lounge-class-map-dot { padding:0; border:0; cursor:pointer; }
 @media (max-width:760px) {
   .lounge-page.has-room .lounge-one-to-one .lounge-participant-controls .lounge-room-controls button:not([role=menuitemradio]) { border-radius:10px; }
 }
+/* The national parks' maps (2026-12-02): a region's map at its own size, wider than the Japanese one; the region's traits go under it. */
+.lounge-class-map.wide > div,.lounge-class-intro .lounge-class-map.wide > div,.lounge-class-detail .lounge-class-map.wide > div,.lounge-class-map.region.wide > div { width:min(100%,var(--map-w,320px)); border-radius:10px; }
+.lounge-class-map.region.wide { flex-direction:column; align-items:flex-start; gap:12px; }
+.lounge-class-map.region.wide figcaption { width:100%; }
+.lounge-class-map.region.wide dl { grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:10px 18px; }
+
