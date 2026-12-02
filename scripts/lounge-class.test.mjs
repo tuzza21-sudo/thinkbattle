@@ -244,3 +244,25 @@ test('every park has a place on its region\'s map, every region its traits and a
   // The Japanese map is as it was.
   assert.ok(classes.loungeClassSites.filter(site => site.trip === 'japan').every(site => site.geo));
 });
+
+// 2026-12-02 (by the owner): 민서하 said she was at her desk when asked where she was (her saved scene was "민서하의 책상" after a call that
+// counted as two far places). A travel companion is always on the trip with the member, moves with them, and knows the region.
+test('a travel companion is always on site with the member, moves with them, and the picked place carries its region', () => {
+  for (const trip of ['parks', 'japan', 'italy']) {
+    const rules = classes.loungeTravelCompanionRules(trip);
+    assert.match(rules, /함께 있음/); assert.match(rules, /늘 사용자와 같은 여행 현장에 함께 있다/);
+    assert.match(rules, /"어디예요", "지금 뭐 해요"/); assert.match(rules, /전화나 목소리 대화도 같은 현장에서 곁에 서서/);
+    assert.match(rules, /책상·사무실·집·서류 정리처럼 현장 밖의 곳과 일이 적혀 있어도 지난 대화가 남긴 잘못된 기록이니 따르지 않는다/, 'a saved scene at a desk is not followed');
+    assert.match(rules, /이동: 둘이 곳을 옮길 때는 순간이동이 아니라 함께 이동한다/);
+    assert.match(rules, /class가 없어도 둘은 이야기 속 여행 중이다/);
+    assert.match(rules, /class\.item\.region/);
+  }
+  const empty = classes.readLoungeClassState(null, 'travel');
+  const park = classes.loungeClassForPrompt(classes.pickLoungeClassItem(empty, 'yellowstone', new Date(), 'parks'), 'start');
+  assert.equal(park.item.region.name, '로키 산맥'); assert.deepEqual(park.item.region.traits.map(trait => trait.label), ['성격', '계절', '이동', '알아 둘 것']);
+  const town = classes.loungeClassForPrompt(classes.pickLoungeClassItem(empty, 'ine', new Date(), 'japan'), 'start');
+  assert.equal(town.item.region.name, '간사이'); assert.ok(town.item.region.traits.length >= 4);
+  const duomo = classes.loungeClassForPrompt(classes.pickLoungeClassItem(empty, 'duomo', new Date(), 'italy'), 'start');
+  assert.equal(duomo.item.region, undefined, 'Italy has no region traits');
+  assert.equal(park.item.geo, undefined, 'the coordinates are still not sent');
+});
