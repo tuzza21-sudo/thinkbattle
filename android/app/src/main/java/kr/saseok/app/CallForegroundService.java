@@ -27,6 +27,8 @@ public class CallForegroundService extends Service {
     // A call is never longer than this; the lock is let go even if the service is not stopped.
     private static final long WAKE_LOCK_MS = 4L * 60 * 60 * 1000;
     private PowerManager.WakeLock wakeLock;
+    /** A call is on: another incoming one does not ring over it. */
+    static volatile boolean running;
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -52,6 +54,7 @@ public class CallForegroundService extends Service {
             ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE | ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
             : 0;
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type);
+        running = true;
         if (wakeLock == null) {
             PowerManager power = (PowerManager) getSystemService(Context.POWER_SERVICE);
             wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "saseok:call");
@@ -62,6 +65,7 @@ public class CallForegroundService extends Service {
 
     @Override
     public void onDestroy() {
+        running = false;
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         wakeLock = null;
         super.onDestroy();

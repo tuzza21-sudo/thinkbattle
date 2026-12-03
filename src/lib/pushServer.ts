@@ -54,3 +54,17 @@ export async function sendPushToToken(account: ServiceAccount, accessToken: stri
   const body = await response.json().catch(() => ({})) as { error?: { status?: string } };
   return response.status === 404 || body.error?.status === 'UNREGISTERED' ? 'gone' : 'failed';
 }
+
+/**
+ * A data-only message, handled by the app's own code even while it is closed (an incoming call). It is dropped when it
+ * cannot be delivered within ttlSeconds, so a phone that was off does not ring later.
+ */
+export async function sendDataToToken(account: ServiceAccount, accessToken: string, token: string, data: Record<string, string>, ttlSeconds: number): Promise<'sent' | 'gone' | 'failed'> {
+  const response = await fetch(`https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`, {
+    method: 'POST', headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(10_000),
+    body: JSON.stringify({ message: { token, data, android: { priority: 'HIGH', ttl: `${ttlSeconds}s` } } }),
+  });
+  if (response.ok) return 'sent';
+  const body = await response.json().catch(() => ({})) as { error?: { status?: string } };
+  return response.status === 404 || body.error?.status === 'UNREGISTERED' ? 'gone' : 'failed';
+}

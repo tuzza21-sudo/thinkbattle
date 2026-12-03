@@ -4,6 +4,7 @@
     "api/lounge-images.ts": { "maxDuration": 300 },
     "api/lounge-characters.ts": { "maxDuration": 180 },
     "api/payments.ts": { "maxDuration": 60 },
+    "api/push.ts": { "maxDuration": 60 },
     "api/lounge-reach-out.ts": { "maxDuration": 120 }
   },
   "crons": [

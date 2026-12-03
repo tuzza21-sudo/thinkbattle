@@ -66,10 +66,11 @@ export const loungeFreeCallMinutesDefault = 5;
 export const loungeTesterCallMinutesDefault = 30;
 /** A member from before the limit began, without a plan: 60 minutes a month since 2026-11-17 (LOUNGE_LEGACY_CALL_MINUTES); they were unlimited before. */
 export const loungeLegacyCallMinutesDefault = 60;
-/** Beta testers with minutes of their own (2026-11-28, by the owner: the accounts 06 and 07 have 20 minutes; 08 too since 2026-12-02); the others have LOUNGE_TESTER_CALL_MINUTES. */
+/** Beta testers with minutes of their own (2026-11-28, by the owner: the accounts 06 and 07 have 20 minutes; 08 too since 2026-12-02, 09 since 2026-12-03); the others have LOUNGE_TESTER_CALL_MINUTES. */
 export const loungeTesterCallMinutesByAccount: Readonly<Record<string, number>> = {
   'beta06@saseok.kr': 20, 'beta07@saseok.kr': 20, 'adult06@saseok.kr': 20, 'adult07@saseok.kr': 20,
   'beta08@saseok.kr': 20, 'adult08@saseok.kr': 20,
+  'beta09@saseok.kr': 20, 'adult09@saseok.kr': 20,
 };
 export function loungeCallLimitMinutes(plan: unknown, env: Record<string, string | undefined>, tester = false, legacy = false, email?: string) {
   if (plan === 'plus' || plan === 'pro') return loungeCallMinutes[plan];

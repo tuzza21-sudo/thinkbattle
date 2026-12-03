@@ -47,7 +47,8 @@ const sajuLib = loadTs(fileURLToPath(new URL('../src/lib/loungeSaju.ts', import.
 const turnsLib = loadTs(fileURLToPath(new URL('../src/lib/loungeTurnPersistence.ts', import.meta.url)));
 const plansLib = compile('../src/lib/loungePlans.ts');
 const adminLib = compile('../src/lib/loungeAdmin.ts');
-const handler = compile('../api/lounge.ts', path => path.endsWith('loungeClass') ? classLib : path.endsWith('loungeClassContent') ? {} : path.endsWith('loungeTraining') ? trainingLib : path.endsWith('loungeLesson') ? lessonLib : path.endsWith('loungeAdmin') ? adminLib : path.endsWith('loungePlans') ? plansLib : path.endsWith('loungeTurnPersistence') ? turnsLib : path.endsWith('loungeSaju') ? sajuLib : path.endsWith('loungeConsult') ? consultLib : path.endsWith('loungeMessenger') ? messengerLib : path.endsWith('loungePersonas') ? personasLib : path.endsWith('loungeStory') ? storyLib : path.endsWith('loungeScenarios') ? scenariosLib : path.endsWith('loungeModels') ? modelsLib : path.endsWith('loungeCustomCharacters') ? customLib : path.endsWith('loungeReplies') ? repliesLib : path.endsWith('loungeStudy') ? study : path.endsWith('loungeFilmStudy') ? filmStudy : path.endsWith('loungeSession') ? sessionLib : path.endsWith('/relationship') ? relationshipLib : path.endsWith('loungeCharacters') ? charactersLib : path.endsWith('loungeKnowledge') ? knowledgeLib : lounge).default;
+const scheduledCallLib = compile('../src/lib/loungeScheduledCall.ts');
+const handler = compile('../api/lounge.ts', path => path.endsWith('loungeClass') ? classLib : path.endsWith('loungeClassContent') ? {} : path.endsWith('loungeTraining') ? trainingLib : path.endsWith('loungeLesson') ? lessonLib : path.endsWith('loungeAdmin') ? adminLib : path.endsWith('loungeScheduledCall') ? scheduledCallLib : path.endsWith('loungePlans') ? plansLib : path.endsWith('loungeTurnPersistence') ? turnsLib : path.endsWith('loungeSaju') ? sajuLib : path.endsWith('loungeConsult') ? consultLib : path.endsWith('loungeMessenger') ? messengerLib : path.endsWith('loungePersonas') ? personasLib : path.endsWith('loungeStory') ? storyLib : path.endsWith('loungeScenarios') ? scenariosLib : path.endsWith('loungeModels') ? modelsLib : path.endsWith('loungeCustomCharacters') ? customLib : path.endsWith('loungeReplies') ? repliesLib : path.endsWith('loungeStudy') ? study : path.endsWith('loungeFilmStudy') ? filmStudy : path.endsWith('loungeSession') ? sessionLib : path.endsWith('/relationship') ? relationshipLib : path.endsWith('loungeCharacters') ? charactersLib : path.endsWith('loungeKnowledge') ? knowledgeLib : lounge).default;
 const roomId = 'lounge-00000000-0000-4000-8000-000000000001';
 const topicBrief = { category: 'media', subcategory: 'film', work_title: 'Nocturnal Animals', creator: 'Tom Ford', reason: '서로 다르게 읽힌 선택이 마음에 남았다.', discussion: '인물의 책임을 어떻게 보는지 다른 해석을 듣고 싶다.' };
 const request = (body, authorization = 'Bearer example', origin) => new Request('https://app.test/api/lounge', { method: 'POST', headers: { Authorization: authorization, 'Content-Type': 'application/json', ...(origin ? { Origin: origin } : {}) }, body: JSON.stringify(body) });
@@ -4258,6 +4259,26 @@ test('the speech action tells the picker what each premium voice has left this m
   assert.deepEqual(lounge.loungeSpeechAllowance({ member: 5000, total: 0 }, { member: 4999, total: 9e9 }), { allowed: true, left: 1, reason: undefined });
   assert.equal(lounge.loungeSpeechAllowance({ member: 5000, total: 0 }, { member: 5000, total: 0 }).reason, 'member');
   assert.equal(lounge.loungeSpeechAllowance({ member: 5000, total: 100 }, { member: 0, total: 100 }).reason, 'total');
+});
+
+// 2026-12-03: a scheduled call is the character's own; its minutes count, a tutor's too (a lesson call the member places stays free).
+test('a call the character placed is counted in an English tutor room; one the member placed is not', async () => {
+  const tick = async rings => {
+    const counted = [];
+    Object.assign(process.env, { SUPABASE_SERVICE_ROLE_KEY: 'service' });
+    try {
+      await run(async (url, init) => {
+        if (url.includes('/auth/')) return result({ id: 'user-1' });
+        if (url.includes('voice_lounge_rooms?')) return result([{ host_id: 'user-1', host_persona: 'interpretertutor', capacity: 1, space_id: null, status: 'active', voice_on: true }]);
+        if (url.includes('lounge_call_rings?')) { assert.match(url, /status=eq\.answered&answered_at=gte\./); return result(rings); }
+        if (url.includes('tick_lounge_call')) { counted.push(JSON.parse(init.body)); return result({ seconds: 5, plan: 'pro' }); }
+        throw new Error('Unexpected call ' + url);
+      }, async () => { assert.equal((await handler(request({ action: 'call-tick', roomId }))).status, 200); });
+      return counted.length;
+    } finally { delete process.env.SUPABASE_SERVICE_ROLE_KEY; }
+  };
+  assert.equal(await tick([]), 0);
+  assert.equal(await tick([{ id: 'ring' }]), 1);
 });
 
 test('voice calls are timed by the server in minutes, shown against the plan, stopped past it, a beta tester has 30 minutes, and the admin and an earlier member have no limit', async () => {

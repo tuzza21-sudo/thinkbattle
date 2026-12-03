@@ -8,6 +8,7 @@ import { koreanWith } from '../lib/loungeCharacters';
 import type { LoungeCallUsage } from '../lib/loungeApi';
 import './LoungeCall.css';
 import { startCallKeepAlive, stopCallKeepAlive } from '../lib/appCall';
+import { incomingCallEnded } from '../lib/appIncomingCall';
 
 export type LoungeCallProps = {
   hostId: LoungeHostId; name: string; job?: string; place: string;
@@ -37,7 +38,7 @@ export function LoungeCall(props: LoungeCallProps) {
   useEffect(() => {
     if (props.preview) return;
     void startCallKeepAlive();
-    return () => { void stopCallKeepAlive(); };
+    return () => { void stopCallKeepAlive(); incomingCallEnded(); };
   }, [props.preview]);
   // A call keeps the screen on, as a phone call does: a screen turning off stopped the page and dropped the call.
   useScreenWakeLock(!props.preview);

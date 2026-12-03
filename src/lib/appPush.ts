@@ -10,6 +10,8 @@ export type PushState = 'unsupported' | 'off' | 'on' | 'blocked';
 
 const tokenKey = 'saseok-push-token';
 const readToken = () => { try { return window.localStorage.getItem(tokenKey) ?? ''; } catch { return ''; } };
+/** This phone's registered token, or '' (a phone that can show a call is marked by it, loungeScheduledCall.ts). */
+export const pushToken = () => readToken();
 const writeToken = (token: string) => { try { if (token) window.localStorage.setItem(tokenKey, token); else window.localStorage.removeItem(tokenKey); } catch { /* the token is registered again next time */ } };
 
 /**
