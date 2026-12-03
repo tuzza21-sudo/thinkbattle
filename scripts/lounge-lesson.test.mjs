@@ -93,12 +93,50 @@ test('a day\'s lesson takes the member\'s new expressions by priority, the tutor
   }
 });
 
+test('a sentence put the native way is said again until it comes out, three times at most (2026-12-03)', () => {
+  const items = [item('a'), item('b')];
+  const better = 'I was so nervous before the meeting.';
+  const start = () => {
+    const warm = lesson.advanceLoungeLesson({ items, plan: ['a', 'b'], now, said: '', opening: true });
+    return lesson.advanceLoungeLesson({ state: warm.state, items, plan: [], now, said: 'I was so tension before meeting.', grade: grade({ better, errors: [{ wrong: 'tension', right: 'nervous', why: '콩글리시' }] }) });
+  };
+  const first = start();
+  assert.equal(first.step, 'polish'); assert.equal(first.state.polish.say, better); assert.equal(first.state.current.id, 'a');
+  const prompt = lesson.loungeLessonForPrompt(first, 'B1', grade({ better }));
+  assert.deepEqual(prompt.polish, { say: better }); assert.equal(prompt.target, undefined, 'the waiting expression is not put to the tutor yet');
+  assert.equal(prompt.feedback.better, better);
+  assert.deepEqual(lesson.loungeLessonTask(first.state, items, now), { phase: 'polish', progress: { done: 0, total: 2 }, say: better, tries: 0 });
+  assert.deepEqual(lesson.readLoungeLessonState(first.state).polish, first.state.polish, 'kept with the room');
+  const say = (state, said, extra) => lesson.advanceLoungeLesson({ state, items, plan: [], now, said, grade: grade(extra) });
+  // The old sentence again does not pass; saying it does.
+  const again = say(first.state, 'I was so tension before meeting.');
+  assert.equal(again.step, 'again'); assert.equal(again.state.polish.tries, 1); assert.equal(again.verdicts.length, 0);
+  assert.equal(lesson.loungeLessonFeedback(again, grade({ better })), undefined, 'nothing new is corrected while it is said again');
+  const asked = say(again.state, 'What does nervous mean?', { intent: 'question' });
+  assert.equal(asked.step, 'answer'); assert.equal(asked.state.polish.tries, 1);
+  const done = say(asked.state, 'I was so nervous before the meeting');
+  assert.equal(done.step, 'polished'); assert.equal(done.state.polish, undefined); assert.equal('polish' in done.state, false); assert.equal(done.target.id, 'a');
+  // Three tries, then it is left for another day.
+  let turn = start();
+  for (const step of ['again', 'again', 'later']) { turn = say(turn.state, 'I was tension'); assert.equal(turn.step, step); }
+  assert.equal(turn.state.polish, undefined); assert.equal(turn.target.id, 'a');
+  // 넘어가기 goes on at once, and talk of something else does too.
+  assert.equal(say(start().state, 'pass', { intent: 'skip' }).step, 'ask');
+  assert.equal(say(start().state, '오늘 날씨 좋네요', { intent: 'chat' }).step, 'answer');
+  assert.equal(say(start().state, '오늘 날씨 좋네요', { intent: 'chat' }).state.polish, undefined);
+  assert.equal(lesson.loungeLessonSaidIt("I'm good", 'I am good', 'I fine'), true, 'a contraction is the same words');
+  assert.equal(lesson.loungeLessonSaidIt('I am agree', 'I agree', 'I am agree'), false, 'a word taken out stays out');
+});
+
 test('a lesson turn: asked, the expression said unprompted moves on; a miss gets the meaning, then the first word, then the answer', () => {
   const items = [item('a'), item('b'), item('c')];
   let turn = lesson.advanceLoungeLesson({ items, plan: ['a', 'b', 'c'], now, said: '', opening: true });
   assert.equal(turn.step, 'warmup');
   turn = lesson.advanceLoungeLesson({ state: turn.state, items, plan: [], now, said: 'I am fine. I go to work.', grade: grade({ better: "I'm good. I went to work." }) });
-  assert.equal(turn.step, 'ask'); assert.equal(turn.target.id, 'a');
+  assert.equal(turn.step, 'polish', 'the refined sentence is said before the first expression');
+  turn = lesson.advanceLoungeLesson({ state: turn.state, items, plan: [], now, said: "I'm good. I went to work.", grade: grade() });
+  assert.equal(turn.step, 'polished'); assert.equal(turn.target.id, 'a');
+  turn = { ...turn, step: 'ask', polish: undefined };
   const prompt = lesson.loungeLessonForPrompt(turn, 'B1', grade({ better: "I'm good." }));
   assert.equal(prompt.target.expression, undefined, 'asked, the English is not given'); assert.equal(prompt.target.expression_do_not_say, undefined); assert.equal(prompt.target.meaning, '뜻');
   assert.equal(lesson.loungeLessonForPrompt({ ...turn, target: { ...turn.target, meaning: '' } }, 'B1').target.expression_do_not_say, 'expression a', 'with no meaning or situation, it comes marked');

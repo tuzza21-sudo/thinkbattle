@@ -78,7 +78,7 @@ export function LoungeLessonBar({ tutorName, tutorId, roomId, lesson, storyState
       <GraduationCap size={16} />
       {progress && progress.total > 0 ? <span className="lounge-lesson-progress" aria-label={`오늘 수업 ${progress.total}개 중 ${progress.done}개`}>
         <b>오늘 {progress.done}/{progress.total}</b><i><span style={{ width: `${Math.round(progress.done / progress.total * 100)}%` }} /></i>
-      </span> : <span className="lounge-lesson-progress"><b>1:1 영어 수업</b></span>}
+      </span> : <span className="lounge-lesson-progress"><b>내 영어 다듬기</b></span>}
       {task?.phase === 'drill' && <button type="button" className="lounge-lesson-fold" onClick={() => setFolded(value => !value)} aria-expanded={!folded} aria-label={folded ? '과제 펼치기' : '과제 접기'}>{folded ? <ChevronDown size={16} /> : <ChevronUp size={16} />}</button>}
       <button type="button" className="lounge-lesson-button ghost" onClick={() => setGoal(value => value === 'open' ? 'closed' : 'open')} aria-expanded={goalShown}><Target size={15} /> 수업 목표</button>
       <button type="button" className="lounge-lesson-button" onClick={() => setOpen(true)}><BookOpen size={15} /> 학습 보드</button>
@@ -197,6 +197,11 @@ function ExpressionNotes({ nuance, alternatives, confusion, casual }: { nuance?:
 
 function LoungeLessonTaskCard({ task, send, disabled, confusion, casual }: { task: LoungeLessonTask; send?: (text: string) => Promise<void>; disabled?: boolean; confusion?: boolean; casual?: boolean }) {
   if (task.phase === 'warmup') return <div className="lounge-lesson-task quiet"><p>가볍게 영어로 인사부터 해요. 그다음 오늘의 표현을 하나씩 물어볼게요.</p></div>;
+  if (task.phase === 'polish' && 'say' in task) return <section className="lounge-lesson-task" aria-label="내 말 다듬기">
+    <header><b>따라 말해 보기</b></header>
+    <p className="lounge-lesson-reveal"><span>다듬은 문장</span><b lang="en">{task.say}</b></p>
+    {send && <div className="lounge-lesson-task-actions"><button type="button" disabled={disabled} onClick={() => void send(loungeLessonSkipText)}><SkipForward size={14} /> 넘어가기</button></div>}
+  </section>;
   if (task.phase !== 'drill' || !('item' in task) || !task.item) return <div className="lounge-lesson-task quiet">
     <p>오늘 연습할 표현을 다 했어요. 이제 자유롭게 영어로 이야기하면서, 배운 표현을 먼저 써 보세요.</p>
     {send && task.phase === 'free' && task.progress.total < loungeLessonMore.dayMax && <div className="lounge-lesson-task-actions"><button type="button" disabled={disabled} onClick={() => void send(loungeLessonMoreText)}><Plus size={14} /> 계속 학습 (3개 더)</button></div>}

@@ -23,7 +23,7 @@ import { loungeGroupRoomsEnabled, loungeLobbyCastOrder, loungeNewCharacters } fr
  */
 export const loungeExperienceSegments = [
   { id: 'all', label: '전체', ids: [] as string[] },
-  { id: 'english', label: '실전영어', ids: ['teacher', 'interpreter'] },
+  { id: 'english', label: '내 영어 다듬기', ids: ['teacher', 'interpreter'] },
   { id: 'negotiation', label: '협상', ids: ['closer'] },
   { id: 'interview', label: '면접', ids: ['trickster'] },
   { id: 'writing', label: '글쓰기', ids: ['ina', 'diplomat'] },
