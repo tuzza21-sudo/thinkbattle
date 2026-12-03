@@ -1,3 +1,4 @@
+import { loungeAnsweredCallWindowMs, loungeScheduledCallRule } from '../src/lib/loungeScheduledCall';
 import { drainLoungeTurns, type LoungePendingTurn, type LoungeTurnPayload, type LoungeTurnStore } from '../src/lib/loungeTurnPersistence';
 import { loungeMemberPersonaRule, loungePersonaStoryRule, loungePersonaStoryScenario, loungePersonaStoryScenarioId, loungeRoomPersona, loungeRoomPersonaStory, type LoungeMemberPersonaRow } from '../src/lib/loungePersonas';
 import { getLoungeCharacter, loungeAdultDepth, loungeAdultSceneSpeech, loungeAdultVoiceNote, loungeCharacterRules, loungeDefaultAdultMode, loungeBiblePrompt, loungeCompanionPersonaPrompt, loungeCompanionVoiceExamples, loungeOneToOneCharacterRules, loungePersonaPrompt } from '../src/lib/loungeCharacters';
@@ -723,6 +724,18 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
       const limitMinutes = loungeCallLimitMinutes(state.plan, process.env, Boolean(state.tester), Boolean(state.legacy), email);
       return { usedSeconds: state.seconds, limitMinutes, plan: state.plan, tester: Boolean(state.tester), legacy: state.legacy ? true : undefined, enforced, exhausted: enforced && state.seconds >= limitMinutes * 60 };
     };
+    // Whether this room's call is one the character placed (a scheduled call the member picked up, loungeScheduledCall.ts).
+    // Without the migration, or when it cannot be read, it is not.
+    const characterCalled = async () => {
+      if (!serviceHeaders) return false;
+      const since = new Date(Date.now() - loungeAnsweredCallWindowMs).toISOString();
+      try {
+        const response = await fetchTimed(`${url}/rest/v1/lounge_call_rings?room_id=eq.${encodeURIComponent(roomId)}&status=eq.answered&answered_at=gte.${encodeURIComponent(since)}&select=id&limit=1`, { headers: serviceHeaders }, 1_500);
+        if (!response.ok) return false;
+        const rows = await response.json() as unknown;
+        return Array.isArray(rows) && rows.length > 0;
+      } catch { return false; }
+    };
     // Whether a photo the character sent first was made for this member lately (the moments other than a step closer wait).
     const firstPhotoRecently = async (userId: string) => {
       if (!serviceHeaders) return true;
@@ -986,7 +999,8 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
       const [room] = await readJson<Array<{ host_id: string; host_persona?: string; capacity: number; space_id?: string | null; status: string; voice_on?: boolean | null }>>(roomResponse, 'lounge');
       if (!room || room.host_id !== user.id || room.capacity !== 1 || room.space_id || room.status !== 'active' || room.voice_on === false) return json({ call: null });
       // English lessons are free while they are tried out (2026-11-25, by the owner): their calls are not counted.
-      if (isLoungeTutor(room.host_persona) || isLoungeTrainer(room.host_persona) || isLoungeClass(room.host_persona)) return json({ call: null });
+      // A scheduled call is counted whoever placed it, a tutor too (2026-12-03).
+      if ((isLoungeTutor(room.host_persona) || isLoungeTrainer(room.host_persona) || isLoungeClass(room.host_persona)) && !await characterCalled()) return json({ call: null });
       return json({ call: await callService('tick_lounge_call', { p_user: user.id, p_start: body.start === true }, user.email).catch(() => null) });
     }
 
@@ -1288,6 +1302,8 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
     const practiceHost = !room.space_id && (isLoungeTutor(room.host_persona) || isLoungeTrainer(room.host_persona) || isLoungeClass(room.host_persona));
     // A one-to-one chat: replies are text only, so no speech is made.
     const chat = isLoungeChatRoom(room);
+    // On a one-to-one call, whether the character placed it is read alongside the rest (a call answers fast).
+    const calledRead = !chat && room.capacity === 1 && !room.space_id ? characterCalled() : Promise.resolve(false);
     // Enable the larger private-chat limit only after its database migration. Older databases keep accepting replies.
     const replyLimit = chat && room.capacity === 1 && !room.space_id && !room.guided_session && process.env.LOUNGE_EXTENDED_COMPANION_REPLIES === 'on' ? loungeCompanionReplyLimit : chat ? 1200 : room.capacity === 1 && !room.space_id ? 400 : 600; // a one-to-one voice reply is saved up to 400 characters (2026-11-19, by the owner; was 360)
     // A call (the voice of a one-to-one room) answers without the character's knowledge lookup, and its memories are
@@ -1547,7 +1563,9 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
     const phoneCall = solo && !chat && !room.space_id;
     // A call placed while the chat is warm (under a day since the last message) is the same conversation by voice, the two side by side.
     // A travel companion is always beside the member on the trip (2026-12-02, by the owner): her call is the same scene by voice, never a call between two far places.
-    const callTogether = phoneCall && (travelRoom || loungeCallTogether(recent.map(message => ({ at: Date.parse(message.created_at ?? '') })), String(room.memory ?? ''), body.callStart === true && body.reason === 'opening', Date.now(), companionState?.scene?.location));
+    // A scheduled call: the character rang, so the two are apart whatever the chat's scene was.
+    const youCalled = phoneCall && !travelRoom && await calledRead;
+    const callTogether = phoneCall && (travelRoom || loungeCallTogether(recent.map(message => ({ at: Date.parse(message.created_at ?? '') })), String(room.memory ?? ''), body.callStart === true && body.reason === 'opening', Date.now(), companionState?.scene?.location)) && !youCalled;
     // What the provider can cache comes first (see the order below), and a one-to-one chat keeps its last 16 messages:
     // with the summary and the long-term memories that is enough, and each message after the cached part is written
     // to the cache again on every turn (cache writes were the largest cost of a chat on 2026-11-01).
@@ -1564,7 +1582,7 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
     // On a call, what the member just said, named apart: the character kept answering the question before it, one turn
     // late (2026-11-02), as the call rules sent it back to the recent talk first.
     const replyTo = phoneCall && recent.at(-1)?.kind === 'human' ? turnMessages.latest : undefined;
-    const context = { ...(pendingContext.length ? { pending_turns: pendingContext } : {}), mode, ...(solo ? { reply_medium: chat ? 'chat' : 'voice', reply_char_limit: replyLimit } : {}), ...(phoneCall ? { phone_call: { just_connected: body.callStart === true && body.reason === 'opening', ...(callTogether ? { together: true } : {}) } } : {}), participant_count: participantCount, topic: room.space_id && !room.topic_source ? null : room.topic, topic_brief: topicBrief, study: room.topic_study ?? null,
+    const context = { ...(pendingContext.length ? { pending_turns: pendingContext } : {}), mode, ...(solo ? { reply_medium: chat ? 'chat' : 'voice', reply_char_limit: replyLimit } : {}), ...(phoneCall ? { phone_call: { just_connected: body.callStart === true && body.reason === 'opening', ...(callTogether ? { together: true } : {}), ...(youCalled ? { you_called: true } : {}) } } : {}), participant_count: participantCount, topic: room.space_id && !room.topic_source ? null : room.topic, topic_brief: topicBrief, study: room.topic_study ?? null,
       ...(room.space ? { space: { name: room.space.name } } : {}), ...(modelScenario ? { scenario: modelScenario } : {}), ...(storyEpisode ? { story_episode: storyEpisode } : {}),
       ...(memberPersona ? { member_persona: memberPersona } : {}), ...(sceneBackground ? { scene_background: sceneBackground } : {}),
       ...(groupRelationships ? { participants_relationship: groupRelationships } : {}), ...(asker ? { asker } : {}),
@@ -1682,6 +1700,7 @@ ${photoRule}`;
       loungeTimeAwayInstruction,
       loungeForgottenInstruction,
       loungePhoneCallRules,
+      loungeScheduledCallRule,
       loungeVoiceEmotionRule,
       loungeAfterCallRule,
       loungeMemberPersonaRule,
@@ -2328,7 +2347,7 @@ photo_asked: 사용자의 가장 최근 발언이 캐릭터의 사진이나 지�
         .catch(() => { console.warn('[Lounge speech] allowance not read, speaking anyway'); })
       : Promise.resolve();
     // Past the month's minutes of calls (unless LOUNGE_CALL_LIMITS=off) the call's replies stay text, the same way a used premium voice does.
-    const callGate: Promise<void> | undefined = phoneCall && !practiceRoom && loungeCallLimitsOn(process.env) && !user.is_anonymous
+    const callGate: Promise<void> | undefined = phoneCall && (!practiceRoom || youCalled) && loungeCallLimitsOn(process.env) && !user.is_anonymous
       ? callService('lounge_call_status', { p_user: user.id }, user.email).then(state => {
         if (state?.exhausted && !speechRefused) speechRefused = new LoungeUpstreamError(state.plan ? '이번 달 통화 시간을 다 썼어요. 대화는 글로 이어 갈게요.' : state.tester ? '이번 달 베타테스터 통화 시간을 다 썼어요. 대화는 글로 이어 갈게요.' : state.legacy ? '이번 달 통화 시간을 다 썼어요. 다음 달에 다시 쓸 수 있어요. 대화는 글로 이어 갈게요.' : '무료 통화 시간을 다 썼어요. Plus·Pro 이용권으로 더 쓸 수 있어요. 대화는 글로 이어 갈게요.', 403, 'lounge_speech_allowance', false, 60);
       }).catch(() => { console.warn('[Lounge call] allowance not read, speaking anyway'); })

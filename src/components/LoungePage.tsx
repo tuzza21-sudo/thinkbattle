@@ -4,7 +4,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import type { AppUser } from '../types';
 import { getLoungeCharacter, koreanSubject, koreanWith } from '../lib/loungeCharacters';
 import { startCallRingback } from '../lib/callRingback';
-import { isLoungeWithdrawnHost, splitLoungeInnerVoice, readLoungeRoomBackground, loungeSceneAutoOn, loungeBlankScene, loungeRoomSceneTheme, type LoungeRoomBackground, getLoungeHost, getLoungeHostLoudness, loungeDefaultSpeechEngine, type LoungeSpeechEngine, getLoungeTheme, getLoungeTopic, isLoungeChatRoom, isLoungeRelationshipHost, loungeHelpOptions, loungeIsSolo, loungePresentMembers, loungeTopics, loungeMinimumParticipants, loungeHostCooldownMs, loungeCallChain, loungeSoloTiming, nextLoungeHostReason, previewHostReply, type LoungeHelpKind, type LoungeTopicBrief, type LoungeHostId, type LoungeThemeId, type LoungeMember, type LoungeMessage, type LoungeRoom, type LoungeTopicStudy } from '../lib/lounge';
+import { isLoungeWithdrawnHost, splitLoungeInnerVoice, readLoungeRoomBackground, loungeSceneAutoOn, loungeBlankScene, loungeRoomSceneTheme, type LoungeRoomBackground, getLoungeHost, getLoungeHostLoudness, loungeDefaultSpeechEngine, type LoungeSpeechEngine, getLoungeTheme, getLoungeTopic, isLoungeChatRoom, isLoungeRelationshipHost, loungeHelpOptions, loungeIsSolo, loungePresentMembers, loungeTopics, loungeMinimumParticipants, loungeHostCooldownMs, loungeCallChain, loungeSoloTiming, nextLoungeHostReason, previewHostReply, type LoungeHelpKind, type LoungeTopicBrief, type LoungeHostId, type LoungeThemeId, type LoungeMember, type LoungeMessage, type LoungeRoom, type LoungeTopicStudy, isLoungeCustomCharacterId } from '../lib/lounge';
 import { chooseLoungeRoomBackground, makeLoungeRoomBackground, matchLoungeSceneBackground, setLoungeSceneAuto, type LoungeSpeechUsage, type LoungeCallUsage, tickLoungeCall, LoungeApiError, claimLoungeBroadcaster, controlLounge, controlLoungeSession, getMyLoungeBetaUsage, joinLounge, loadLounge, loadLoungeRelationship, loadLoungeSpeechUsage, postLoungeText, resumeLoungeChat, hasNewLoungeMessage, prepareLoungeTopic, requestLoungeHost, requestLoungePhoto, getMyLoungePhotoUsage, type LoungePhotoUsage, suggestLoungeReplies, requestLoungeModerator, setLoungeTopic, setLoungePersona, setLoungeVoice, setLoungeModel, suggestLoungeTopics, transcribeLoungeAudio, reviewLoungeInteraction, syncLoungeSafety, releaseLoungeRestriction } from '../lib/loungeApi';
 import { readLoungeStream } from '../lib/loungeStream';
 import { LoungeChatComposer, LoungeMessageText, LoungeTypewriterText } from './LoungeChatComposer';
@@ -50,10 +50,13 @@ import { LoungeConsultShown, LoungeHongsilBar, LoungeTarotPicker } from './Loung
 import { LoungeLessonBar, LoungeLessonFeedback, useLoungeLessonRoom } from './LoungeLesson';
 import { LoungeTrainingBar } from './LoungeTraining';
 import { LoungeClassBar, LoungeClassCritique } from './LoungeClass';
-import { loungeClassBackground, loungeClassKindOf, type LoungeClassKind, loungeClassTrip } from '../lib/loungeClass';
+import { loungeClassBackground, loungeClassKindOf, type LoungeClassKind, loungeClassTrip, isLoungeTravelCompanion } from '../lib/loungeClass';
 import type { LoungeTravelTripId } from '../lib/loungeClassContent';
 import { isLoungeTrainer, loungeTrainingKindOf, type LoungeTrainingKind } from '../lib/loungeTraining';
 import { isLoungeTutor } from '../lib/loungeLesson';
+import { LoungeCallScheduleSheet } from './LoungeCallScheduleSheet';
+import { incomingCallEnded } from '../lib/appIncomingCall';
+import { answerLoungeCall, endLoungeCall, getLoungeCalls } from '../lib/loungeApi';
 import { LoungeAfterTalk, LoungeFriendsPage, LoungeProfileCard } from './LoungeSocial';
 import { useLoungeSocialStatus } from '../lib/useLoungeSocialStatus';
 import { LoungeCharacterPage } from './LoungeCharacterPage';
@@ -778,6 +781,9 @@ function LoungeRoomPage({ roomId, user, onGuestRequest, onLoginRequest }: Props 
   const [photoPending, setPhotoPending] = useState(false);
   const [photoPromptOpen, setPhotoPromptOpen] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
+  // 예약 전화 (loungeScheduledCall.ts): offered when the database says this member may use it.
+  const [callsAllowed, setCallsAllowed] = useState(false);
+  const [callsOpen, setCallsOpen] = useState(false);
   const [photoUsage, setPhotoUsage] = useState<LoungePhotoUsage | null>(null);
   const photoBusy = useRef(false);
   const autoConnectAttempted = useRef(false);
@@ -910,6 +916,30 @@ function LoungeRoomPage({ roomId, user, onGuestRequest, onLoginRequest }: Props 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [followsPlace, latestHostId, roomId]);
   const chat = isLoungeChatRoom(room);
+  // Characters and English tutors can call; training, classes, travel and members' own characters cannot yet.
+  const callCharacter = room && room.capacity === 1 && !room.space_id && room.host_id === user?.id && !user.isAnonymous
+    && !isLoungeCustomCharacterId(room.host_persona) && !loungeTrainingKindOf(room.host_persona) && !loungeClassKindOf(room.host_persona) && !isLoungeTravelCompanion(room.host_persona) ? room.host_persona : '';
+  useEffect(() => {
+    setCallsAllowed(false);
+    if (!callCharacter) return;
+    let cancelled = false;
+    // Before the migration there is no such function: the item is not shown.
+    void getLoungeCalls(callCharacter).then(result => { if (!cancelled) setCallsAllowed(result.allowed); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [callCharacter]);
+  // The member picked up a scheduled call (?ring=…): once the room has opened as a chat, the call is put through.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const ringParam = searchParams.get('ring');
+  const ringTaken = useRef('');
+  useEffect(() => {
+    if (!ringParam || ringTaken.current === ringParam || !room || room.id !== roomId || !members.length || room.status !== 'active' || !isLoungeChatRoom(room)) return;
+    ringTaken.current = ringParam;
+    setSearchParams(previous => { previous.delete('ring'); return previous; }, { replace: true });
+    void answerLoungeCall(ringParam).then(answered => { if (answered) void toggleVoice(true); else incomingCallEnded(); })
+      .catch(err => { incomingCallEnded(); setError(errorText(err)); });
+  // toggleVoice reads the room of this render; the ring is taken once.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ringParam, room, members.length]);
   // A member's character is read and registered before the room is drawn with it.
   const customCharacter = useLoungeCustomCharacter(room?.host_persona);
   // Photos are kept per member, so they come in the member's own chat and not for a guest.
@@ -1275,7 +1305,8 @@ function LoungeRoomPage({ roomId, user, onGuestRequest, onLoginRequest }: Props 
     catch (err) { if (mounted.current) setError(errorText(err)); }
     finally { if (mounted.current) setModelBusy(false); }
   };
-  const toggleVoice = async () => {
+  // incoming: the character called and the member has just picked up (a scheduled call), so nothing rings here.
+  const toggleVoice = async (incoming = false) => {
     if (!room || voiceBusy) return;
     const on = isLoungeChatRoom(room);
     setVoiceBusy(true); setError('');
@@ -1283,9 +1314,11 @@ function LoungeRoomPage({ roomId, user, onGuestRequest, onLoginRequest }: Props 
       // The ringback starts here, in the tap itself, before any network call: a page may make sound inside a tap, and the
       // tone was starting only after the server had answered.
       stopRingback();
-      if (on) { setRinging(true); ringback.current = startCallRingback(() => setRinging(false)); }
+      if (on && !incoming) { setRinging(true); ringback.current = startCallRingback(() => setRinging(false)); }
       // Ending a call: the time since the last tick is counted before the voice is turned off (after it, the server no longer counts).
       if (!on) await tickLoungeCall(roomId).catch(() => {});
+      // A call of the member's own, or the end of one (after its time is counted): the character no longer counts as the one who called.
+      if (!incoming) await endLoungeCall(roomId).catch(() => {});
       await setLoungeVoice(roomId, on);
       callPlaced.current = on; newCall.current = on;
       // Turning the voice on connects and prepares the microphone again, as on entering a voice room.
@@ -1703,7 +1736,9 @@ function LoungeRoomPage({ roomId, user, onGuestRequest, onLoginRequest }: Props 
     onMatch={async () => { keepBackground(readLoungeRoomBackground((await matchLoungeSceneBackground(roomId)).background) ?? background); }}
     onMake={async prompt => { const made = await makeLoungeRoomBackground(roomId, prompt); keepBackground({ image: made.image, ...(made.scene ? { scene: made.scene } : {}), prompt: made.prompt, ...(storyState ? { episode: storyState.episode + 1 } : {}) }); }} /> : undefined;
   const episode = storyState ? loungeStoryEpisodeAt(storyEpisodes, storyState) : undefined;
+  const characterName = getLoungeCharacter(room.host_persona)?.name ?? getLoungeHost(room.host_persona).name;
   const settingsItems: LoungeSettingsItem[] | undefined = chatSettings ? [
+    ...(callsAllowed ? [{ key: 'calls', icon: <Phone size={16} />, label: '예약 전화', hint: '정한 시간에 전화를 받아요', onSelect: () => setCallsOpen(true) }] : []),
     { key: 'background', icon: <ImageIcon size={16} />, label: '배경', onSelect: () => setBackgroundOpen(true) },
     ...(photoRoom ? [{ key: 'gallery', icon: <Camera size={16} />, label: '갤러리', hint: '캐릭터가 보낸 사진을 모아 보고 지워요', onSelect: () => setGalleryOpen(true) }] : []),
     ...(getRelationshipConfig(room.host_persona) ? [{ key: 'memory', icon: <BookHeart size={16} />, label: '기억', hint: '기억·중요한 순간·관계의 흐름', onSelect: () => setMemoryOpen(true) }] : []),
@@ -1722,7 +1757,7 @@ function LoungeRoomPage({ roomId, user, onGuestRequest, onLoginRequest }: Props 
     options={[{ value: 'on', label: '켜기', hint: '대화 속 장소가 바뀌면 배경도 따라 바뀌어요. 직접 고른 배경은 다른 곳으로 옮겨 갈 때까지 유지돼요' }, { value: 'off', label: '끄기', hint: '배경을 지금 그대로 두어요' }]} /> : null;
   // The persona is chosen before a conversation starts, on the character's page; it is not changed during one (2026-12-02, by the owner).
   const settingsChoices = innerVoiceChoice || sceneAutoChoice ? <>{innerVoiceChoice}{sceneAutoChoice}</> : undefined;
-  return <>{photoPromptOpen && photoRoom && <LoungePhotoRequestSheet name={getLoungeCharacter(room.host_persona)?.name ?? getLoungeHost(room.host_persona).name} left={photoUsage ? Math.max(0, photoUsage.daily - photoUsage.used) : undefined} onClose={() => setPhotoPromptOpen(false)} onSubmit={text => { setPhotoPromptOpen(false); void requestPhoto('request', text || undefined); }} />}{galleryOpen && photoRoom && <LoungePhotoGallerySheet characterId={room.host_persona} name={getLoungeCharacter(room.host_persona)?.name ?? getLoungeHost(room.host_persona).name} onClose={() => setGalleryOpen(false)} onDeleted={id => setPhotos(list => list.filter(photo => photo.id !== id))} />}{memoryOpen && <LoungeMemorySheet roomId={roomId} characterId={room.host_persona} characterName={getLoungeCharacter(room.host_persona)?.name ?? getLoungeHost(room.host_persona).name} onClose={() => setMemoryOpen(false)} />}{episodeIntro && room.scenario && episode && <LoungeStoryIntro scenario={{ ...room.scenario, title: `${episode.number}화 · ${episode.title}`, prologue: episode.opening || episode.scene }} kicker={`${room.scenario.title} ${episode.number}화`} startLabel={`${episode.number}화 시작하기`} characterName={getLoungeCharacter(room.host_persona)?.name ?? getLoungeHost(room.host_persona).name} portrait={getLoungeHost(room.host_persona).portrait} image={episodeImage} accent={storyTheme.accent} memberName={members.find(member => member.user_id === user.id)?.nickname ?? user.nickname} onStart={startEpisode} />}
+  return <>{callsOpen && <LoungeCallScheduleSheet characterId={room.host_persona} name={characterName} onClose={() => setCallsOpen(false)} />}{photoPromptOpen && photoRoom && <LoungePhotoRequestSheet name={getLoungeCharacter(room.host_persona)?.name ?? getLoungeHost(room.host_persona).name} left={photoUsage ? Math.max(0, photoUsage.daily - photoUsage.used) : undefined} onClose={() => setPhotoPromptOpen(false)} onSubmit={text => { setPhotoPromptOpen(false); void requestPhoto('request', text || undefined); }} />}{galleryOpen && photoRoom && <LoungePhotoGallerySheet characterId={room.host_persona} name={getLoungeCharacter(room.host_persona)?.name ?? getLoungeHost(room.host_persona).name} onClose={() => setGalleryOpen(false)} onDeleted={id => setPhotos(list => list.filter(photo => photo.id !== id))} />}{memoryOpen && <LoungeMemorySheet roomId={roomId} characterId={room.host_persona} characterName={getLoungeCharacter(room.host_persona)?.name ?? getLoungeHost(room.host_persona).name} onClose={() => setMemoryOpen(false)} />}{episodeIntro && room.scenario && episode && <LoungeStoryIntro scenario={{ ...room.scenario, title: `${episode.number}화 · ${episode.title}`, prologue: episode.opening || episode.scene }} kicker={`${room.scenario.title} ${episode.number}화`} startLabel={`${episode.number}화 시작하기`} characterName={getLoungeCharacter(room.host_persona)?.name ?? getLoungeHost(room.host_persona).name} portrait={getLoungeHost(room.host_persona).portrait} image={episodeImage} accent={storyTheme.accent} memberName={members.find(member => member.user_id === user.id)?.nickname ?? user.nickname} onStart={startEpisode} />}
   {storyIntro && roomScenario && <LoungeStoryIntro scenario={roomScenario} characterName={getLoungeCharacter(room.host_persona)?.name ?? getLoungeHost(room.host_persona).name} portrait={getLoungeHost(room.host_persona).portrait} image={storyTheme.image} accent={storyTheme.accent} memberName={members.find(member => member.user_id === user.id)?.nickname ?? user.nickname} onStart={startStory} />}
   <RoomView lessonTutor={isLoungeTutor(room.host_persona) ? getLoungeCharacter(room.host_persona)?.name ?? '튜터' : undefined} lessonRoomId={room.id} chatModels={isLoungeTutor(room.host_persona) ? loungeLessonChatModels : undefined} lessonState={isLoungeTutor(room.host_persona) || isLoungeTrainer(room.host_persona) || loungeClassKindOf(room.host_persona) ? room.story_state : undefined} trainingKind={loungeTrainingKindOf(room.host_persona)} classKind={loungeClassKindOf(room.host_persona)} classTrip={loungeClassTrip(room.host_persona)} messageActions={messageActions} callUsage={callUsage} ringing={ringing} settingsItems={settingsItems} settingsChoices={settingsChoices} innerVoice={innerVoice === 'on'} scenario={roomScenario} storyProgress={storyState && roomScenario ? <LoungeStoryProgress title={roomScenario.title} episodes={storyEpisodes} state={storyState} /> : undefined} storyChoice={storyState && isHost ? loungeStoryChoices(storyEpisodes, storyState) : undefined} consult={isHost && isLoungeConsultRoom(room.scenario?.id, room.host_persona) ? readLoungeConsultState(room.story_state) : null} chatModel={getLoungeChatModel(loungeRoomChatModelId(room.ai_model, isLoungeTutor(room.host_persona))).id} onModelChange={modelChoice ? model => void changeModel(model) : undefined} speechEngine={spokenEngine} speechUsage={speechUsage} modelBusy={modelBusy} photos={photoRoom ? photos : undefined} photoPending={photoPending} photosLeft={photoUsage ? photoUsage.enabled ? Math.max(0, photoUsage.daily - photoUsage.used) : 0 : null} onPhotoRequest={photoRoom ? () => setPhotoPromptOpen(true) : undefined} chat={chat} chatHostText={chatHostText} onVoiceToggle={room.capacity === 1 && !room.space_id && room.host_id === user.id && room.voice_on !== undefined ? () => void toggleVoice() : undefined} voiceBusy={voiceBusy} voiceLocked={soloVoiceOut} roomId={roomId} replySuggest={replySuggest} socialMember={!user.isAnonymous} place={room.space?.name} topicPicker={topicPicker} now={clock} guidedSession={room.guided_session} session={session} sessionNames={Object.fromEntries(members.map(member => [member.user_id, member.nickname]))} onSessionAction={sessionAction} study={room.topic_study} theme={loungeRoomSceneTheme({ ...room, background })} sceneImage={loungeClassBackground(loungeClassKindOf(room.host_persona), room.story_state) ?? (background?.image ? backgroundUrl : null)} sceneBlank={Boolean(background?.blank)} backgroundPicker={backgroundPicker} hostId={room.host_persona} liveHostText={audio.hostText} currentUserId={user.id} topic={room.topic} topicBrief={room.topic_brief} capacity={viewRoom!.capacity} messages={messages} onReleaseRestriction={async targetId => { await releaseLoungeRestriction(roomId, targetId); await refreshAfterMessage(); }} members={seats.map(seat => { const safety = members.find(member => member.user_id === seat.id); return { ...seat, warnings: safety?.moderation_warnings, restrictedUntil: safety?.speaking_restricted_until }; })} speakers={audio.speakers} aiSpeaking={audio.aiSpeaking} pending={pending} status={ended ? 'ended' : room.status} remaining={chat ? '채팅으로 대화 중' : betaCounting && betaSeconds !== null && !betaOut ? `오늘 ${Math.floor(betaSeconds / 60)}:${String(betaSeconds % 60).padStart(2, '0')} 남음` : room.space_id ? `${Math.max(1, present)}명 함께` : room.guided_session ? `약 30분 · ${Math.max(0, Math.floor((clock - Date.parse(room.started_at || new Date(clock).toISOString())) / 60000))}분 함께` : `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`} micOn={audio.micOn} connected={audio.connected} connecting={audio.connecting} audioReady={audio.audioReady} starting={starting || (audio.connected && audio.audioReady && !micPrepared)} isHost={isHost && !room.space_id} error={betaOut ? betaNotice : roomNotice || betaNotice} onConnect={() => { if (!audio.connected) void audio.connect(); else if (!audio.audioReady) audio.enableAudio(); else void action('start'); }} onMic={() => { if (audio.micOn) audio.stopMicrophone(); else void audio.startMicrophone(); }} onAsk={kind => void askModerator(kind)} helpRequested={Boolean(room.moderator_requested_at)} onStart={() => void action('start')} onLeave={() => { if (isHost && !room.space_id && !ended && room.capacity > 1 && !window.confirm('나가면 모두의 대화방이 종료돼요. 대화를 마칠까요?')) return; void action('leave'); }} inviteUrl={`${window.location.origin}/lounge/${roomId}`} relationship={relationship} relationshipChange={relationshipChange} /></>;
 }

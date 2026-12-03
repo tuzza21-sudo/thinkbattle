@@ -1,3 +1,4 @@
+import type { LoungeCallSchedule } from './loungeScheduledCall';
 import { supabase } from './supabase';
 import { isLoungeWithdrawnHost, loungeNeedsStudy, normalizeLoungeTopicBrief, type LoungeHelpKind, type LoungeSpeechEngine, type LoungeTopicBrief, type LoungeHostId, type LoungeAgeGroup, type LoungeThemeId, type LoungeRoom, type LoungeRoomSummary, type LoungeSpace, type LoungeSpaceTable, type LoungeOpenTable, type LoungeSpaceWait, type LoungeMember, type LoungeMessage, type LoungeTopicStudy } from './lounge';
 import type { LoungeHostReason, LoungeSession, LoungeSessionAction } from './loungeSession';
@@ -409,6 +410,15 @@ export const getMyLoungePhotoUsage = () => loungeRpc<LoungePhotoUsage | null>('g
 export const setLoungeModel = (roomId: string, model: string) => loungeRpc<string>('set_voice_lounge_model', { p_room: roomId, p_model: model });
 /** Turns the character's voice on or off in the member's own one-to-one room; off, the talk is a chat. */
 export const setLoungeVoice = (roomId: string, on: boolean) => loungeRpc<boolean>('set_voice_lounge_voice', { p_room: roomId, p_on: on });
+/** Scheduled calls (loungeScheduledCall.ts): the member's times with one character, and whether they may use them. */
+export const getLoungeCalls = (character: string) => loungeRpc<{ allowed: boolean; items: LoungeCallSchedule[] }>('get_lounge_calls', { p_character: character });
+export const saveLoungeCall = (character: string, call: { id?: string; time: string; days: number[]; enabled: boolean }) => loungeRpc<string>('save_lounge_call', { p_id: call.id ?? null, p_character: character, p_time: call.time, p_days: call.days, p_enabled: call.enabled });
+export const deleteLoungeCall = (id: string) => loungeRpc<void>('delete_lounge_call', { p_id: id });
+export const markLoungeCallPhone = (token: string) => loungeRpc<boolean>('mark_push_token_calls', { p_token: token });
+export const testLoungeCall = (character: string) => loungeRpc<string>('test_lounge_call', { p_character: character });
+/** The member picked up: the room of the call, or null when the ring is over. */
+export const answerLoungeCall = (ring: string) => loungeRpc<string | null>('answer_lounge_call', { p_ring: ring });
+export const endLoungeCall = (roomId: string) => loungeRpc<void>('end_lounge_call', { p_room: roomId });
 /** Puts text into the conversation as the member's own turn, like a spoken one. */
 export const postLoungeText = (roomId: string, text: string) => loungeRpc<void>('post_voice_lounge_message', { p_room: roomId, p_text: text.trim().slice(0, 1200) });
 export const suggestLoungeTopics = (roomId: string) => apiRequest({ action: 'topics', roomId }) as Promise<{ topics?: string[]; skipped?: boolean }>;

@@ -4,4 +4,7 @@
     <string name="title_activity_main">사석에서</string>
     <string name="package_name">kr.saseok.app</string>
     <string name="custom_url_scheme">kr.saseok.app</string>
+    <string name="incoming_call">전화가 왔어요</string>
+    <string name="incoming_answer">받기</string>
+    <string name="incoming_decline">거절</string>
 </resources>

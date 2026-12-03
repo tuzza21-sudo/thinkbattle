@@ -1,0 +1,31 @@
+/**
+ * Scheduled calls (2026-12-03): a character rings the member's Android app at the times the member chose
+ * (supabase/migrations/20270132000000_lounge_scheduled_calls.sql, api/push.ts). Shared by the page and the server:
+ * nothing here may import the browser's or the server's own things.
+ */
+
+/** In the prompt of a call the character placed (phone_call.you_called): it overrides "the member called you". */
+export const loungeScheduledCallRule = `phone_call.you_called=true이면 이번 통화는 사용자가 건 것이 아니라, 사용자와 정해 둔 시간에 네가 건 전화다. 이때는 위 통화 규칙의 '사용자가 너에게 전화를 걸었다'와 '너는 전화를 받는 쪽이다'를 쓰지 않고 이 문단을 따른다. phone_call.just_connected=true이면 사용자가 방금 네 전화를 받은 순간이다. 건 사람의 말로 인사해 누구인지 알 수 있게 하고(관계와 말투에 맞게), 안부를 건네거나 지금 통화가 괜찮은지 가볍게 묻는다. '전화했네', '웬일이야'처럼 상대가 걸어 온 것으로 받지 않는다. 지난 대화에서 마음에 남은 일이 있으면 그 안부를 먼저 물어도 좋다. 영어 수업이면 영어로 통화하기로 한 시간이라는 것을 한마디로 알리고 수업의 첫 흐름으로 들어간다. 두세 문장 안으로 짧게 한다. 그 뒤 통화 내내 네가 건 전화라는 것을 유지한다. 예약, 알림, 앱 기능 같은 말은 하지 않는다.`;
+
+/** The line a character leaves in the chat after a call nobody picked up. */
+export const loungeMissedCallInstructions = `너는 캐릭터 본인이다. 아래 JSON의 character는 너의 이름, 직업, 말투이고, recent는 이 사람과 나눈 최근 대화다. 방금 네가 정해 둔 시간에 전화를 걸었는데 상대가 받지 않았다. 상대에게 남기는 짧은 메시지 한 줄(100자 안)을 네 말투로 쓴다. recent의 말투(존댓말/반말)를 그대로 따른다. 서운해하거나 따지거나 이유를 묻지 않고, 답이나 다시 전화를 요구하지 않는다. 따옴표, 지문, 별표 없이 메시지 글만 쓴다.`;
+
+/** How long the phone rings before it gives up (the app's notification and screen). */
+export const loungeRingSeconds = 45;
+/** An unanswered ring is missed from this age (the database asks again every minute). */
+export const loungeRingMissedAfterMs = 55_000;
+/** How long after it was picked up a call still counts as the character's own (a call not closed properly). */
+export const loungeAnsweredCallWindowMs = 60 * 60_000;
+
+export type LoungeCallSchedule = { id: string; time: string; days: number[]; enabled: boolean };
+export const loungeCallDayNames = ['일', '월', '화', '수', '목', '금', '토'] as const;
+/** Days as they are chosen on screen: Monday first. */
+export const loungeCallDayOrder = [1, 2, 3, 4, 5, 6, 0];
+
+export function loungeCallDaysText(days: readonly number[]) {
+  const set = new Set(days);
+  if (set.size === 7) return '매일';
+  if (set.size === 5 && [1, 2, 3, 4, 5].every(day => set.has(day))) return '평일';
+  if (set.size === 2 && set.has(0) && set.has(6)) return '주말';
+  return loungeCallDayOrder.filter(day => set.has(day)).map(day => loungeCallDayNames[day]).join('·');
+}
