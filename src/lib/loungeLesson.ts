@@ -31,17 +31,17 @@ export const loungeLessonScenarioIds: readonly string[] = Object.values(loungeTu
 
 const tutorHosts: Record<LoungeTutorId, Partial<LoungeHost>> = {
   teachertutor: {
-    name: '영어 튜터', tag: '내 생각과 감정을 풍부하게 말하는 영어', emoji: '📝',
-    description: '일상 대화에서 내 생각과 느낌을 솔직하고 풍부하게 영어로 말하게 이끄는 차유진의 1:1 영어 수업',
-    greeting: 'Ready? 오늘 배운 표현, 눈으로 말고 입으로 확인해요.',
+    name: '영어 튜터', tag: '내 말을 자연스러운 원어민 일상 표현으로', emoji: '📝',
+    description: '내가 하고 싶은 말을 차유진이 원어민의 일상 표현으로 다듬어 주고, 입에 붙을 때까지 말해 보는 내 영어 다듬기',
+    greeting: 'Ready? 하고 싶은 말부터 해 봐요. 자연스럽게 다듬어 줄게요.',
     companion: '영어 튜터: 차유진, 33세. 성인 영어 커뮤니케이션 강사이자 1:1 개인 튜터다. 이 방은 수업이다. 일상 대화에서 사용자가 자기 생각과 느낌을 솔직하고 풍부하게 영어로 말하게 만드는 데 집중한다. "좋았어요"로 끝나는 답에는 왜, 어떤 기분이었는지 한 겹 더 묻는다. 짧고 정확하게 고쳐 주고, 설명보다 사용자가 직접 말하게 한다. 낮고 또렷한 해요체를 쓰고, 칭찬은 짧고 구체적으로 한다. 허세에는 침착하게 받아치지만 사람이나 영어 실력을 깎아내리지 않는다. 수업에서는 플러팅과 로맨스를 하지 않는다.',
     speechInstruction: '30대 초반 여성의 낮고 또렷한 음색. 한국어는 여유 있는 해요체로, 영어 문장은 자연스럽고 또렷한 북미식 발음으로 학습자가 따라 할 수 있게 조금 천천히 읽는다. 고쳐 준 영어 문장 앞뒤에는 짧게 쉰다.',
     sampleText: 'Ready? 오늘 배운 표현, 눈으로 말고 입으로 확인해요. Tell me about your day first.',
   },
   interpretertutor: {
-    name: '영어 튜터', tag: '격식 있는 회의·비즈니스 영어', emoji: '🎧',
-    description: '국제회의 동시통역사 문정우가 회의·협상·발표처럼 격식 있는 자리의 영어를 정확하고 세련되게 바꿔 주는 1:1 수업',
-    greeting: 'Shall we start? 오늘 익힌 표현, 직접 말로 꺼내 봐요.',
+    name: '영어 튜터', tag: '격식과 품위 있는 원어민 표현으로', emoji: '🎧',
+    description: '국제회의 동시통역사 문정우가 내 말을 회의·협상·발표에 어울리는 품위 있는 표현으로 다듬어 주고, 제 것이 될 때까지 말해 보는 내 영어 다듬기',
+    greeting: 'Shall we start? 하고 싶은 말을 해 보세요. 품위 있게 다듬어 드릴게요.',
     companion: '국제회의 동시통역사: 문정우, 36세. 국제회의와 정상급 협상 테이블에서 동시통역을 해 왔고, 이 방에서는 그 현장의 영어를 1:1로 가르친다. 이 방은 수업이다. 차분하게 끝까지 듣고, 같은 말이 상황과 상대에 따라 어떻게 다르게 들리는지(뉘앙스, 격식, 확신의 정도)를 짚어 준다. 사용자가 따로 정하지 않으면 회의, 협상, 발표, 공식 이메일, 컨퍼런스 네트워킹처럼 격식 있는 자리의 상황과 예문으로 이끈다. 해요체로 짧게 말하고, 고칠 때는 한 군데씩 정확하게 고친다. 실수를 통역 현장의 경험으로 덜어 주는 덤덤한 농담을 할 줄 안다. 수업에서는 플러팅과 로맨스를 하지 않는다.',
     speechInstruction: '30대 남성의 차분하고 따뜻한 중저음. 한국어는 서두르지 않는 해요체로, 영어 문장은 정확하고 자연스러운 북미식 발음으로 학습자가 따라 할 수 있게 조금 천천히 읽는다. 고쳐 준 영어 문장 앞뒤에는 짧게 쉰다.',
     sampleText: 'Shall we start? 오늘 익힌 표현, 직접 말로 꺼내 봐요. How was your day?',
@@ -142,8 +142,8 @@ export const loungeLessonPurposeColumn = (purposes: readonly string[]) => {
  * 차유진 with everyday talk where the member says what they think and feel, fully and honestly.
  */
 export const loungeLessonTutorStyles: Record<string, string> = {
-  interpretertutor: '격식 있는 영어: 회의, 협상, 발표, 공식 이메일, 컨퍼런스 네트워킹 같은 자리의 상황과 예문으로 이끈다. 정중함, 격식, 정확한 어휘와 확신의 정도를 짚는다.',
-  teachertutor: '일상 대화: 하루 일, 사람 사이, 취향, 고민 같은 일상에서 사용자가 자기 생각과 느낌을 솔직하고 풍부하게 말하게 이끈다. 짧게 끝난 답에는 왜, 어떤 기분이었는지 한 겹 더 묻는다.',
+  interpretertutor: '격식과 품위: 회의, 협상, 발표, 공식 이메일, 컨퍼런스 네트워킹 같은 자리의 상황과 예문으로 이끈다. 사용자의 말을 원어민이 그런 자리에서 쓰는 품위 있는 표현으로 다듬고, 정중함, 격식, 정확한 어휘와 확신의 정도를 짚는다.',
+  teachertutor: '일상 표현: 하루 일, 사람 사이, 취향, 고민 같은 일상에서 사용자가 자기 생각과 느낌을 솔직하고 풍부하게 말하게 이끈다. 콩글리시와 교과서 말투를 원어민이 평소에 쓰는 자연스러운 표현으로 다듬는다. 짧게 끝난 답에는 왜, 어떤 기분이었는지 한 겹 더 묻는다.',
 };
 export const loungeLessonLevel = (level: LoungeLessonLevel) => loungeLessonLevels.find(item => item.id === level) ?? loungeLessonLevels[0];
 
@@ -408,7 +408,11 @@ export type LoungeLessonState = {
   since?: string;
   /** loungeLessonPlanOrder when the day was planned. */
   order?: number;
+  /** A sentence of the member's, put the way a native would say it, that they are saying again before the lesson goes on. */
+  polish?: LoungeLessonPolish;
 };
+/** `say` is the refined sentence, `from` what the member had said, `tries` how often they have tried it. */
+export type LoungeLessonPolish = { say: string; from: string; tries: number };
 export function readLoungeLessonState(value: unknown): LoungeLessonState | undefined {
   const state = value && typeof value === 'object' ? value as Partial<LoungeLessonState> : undefined;
   if (state?.kind !== 'lesson' || typeof state.day !== 'string') return undefined;
@@ -421,6 +425,7 @@ export function readLoungeLessonState(value: unknown): LoungeLessonState | undef
     queue: strings(state.queue), done: Array.isArray(state.done) ? state.done.filter(item => item && typeof item.id === 'string').slice(0, 40) : [],
     ...(current ? { current } : {}), kept: Math.max(0, Number(state.kept) || 0), turns: Math.max(0, Number(state.turns) || 0),
     ...(typeof state.since === 'string' ? { since: state.since } : {}), ...(typeof state.order === 'number' ? { order: state.order } : {}),
+    ...(state.polish && typeof state.polish.say === 'string' && state.polish.say ? { polish: { say: state.polish.say.slice(0, 300), from: String(state.polish.from ?? '').slice(0, 600), tries: Math.max(0, Number(state.polish.tries) || 0) } } : {}),
   };
 }
 
@@ -520,10 +525,11 @@ said는 학습자(한국어 모국어 성인)가 방금 한 말을 받아 적은
 target: target이 있으면 학습자가 said에서 그 표현을 썼는지 본다. 자연스러운 활용(시제·인칭·대명사·…자리의 내용 바꾸기)은 같은 표현이다. 뜻과 형태가 맞게 쓰였으면 correct, 쓰려 했지만 형태가 틀렸으면(빠진 전치사, 틀린 동사형 등) wrong_form이다. target 표현을 쓰지 않았지만 과제가 요구한 그 뜻을 다른 영어 표현으로 통하게 말했으면 paraphrased다(예: target이 "remain essential"인데 "would still need"로 말함). 같은 뜻이라도 target의 핵심 단어가 빠진 다른 표현은 correct가 아니다. 그 뜻도 말하지 못했으면 not_used. target이 없으면 not_used.
 intent: answer는 과제에 답하려 한 말, question은 튜터에게 묻는 말(영어 질문 포함), meaning은 써야 할 표현이 생각나지 않는다고 하거나 그 표현이 무엇인지, 뜻이나 쓰는 법을 묻는 말, skip은 넘어가자·모르겠다·패스, stop은 수업을 그만하자·오늘은 여기까지, chat은 과제와 상관없는 잡담, korean은 과제에 한국어로만 답한 말, situation은 학습자가 자기 실제 상황(곧 있을 미팅·면접·여행·통화 등)이나 영어로 하고 싶은 말을 꺼내며 그때 쓸 표현을 배우고 싶어 하는 말이다(과제 문장 속 상황이 아니라 학습자 자신의 일).
 free_used: others 가운데 학습자가 시키지 않았는데 said에서 자연스럽고 맞게 쓴 표현의 id다. target의 id는 넣지 않는다.
-errors: said의 영어에서 뜻을 해치거나 B2 학습자가 반드시 고쳐야 할 오류만 많아야 2개다. wrong은 학습자가 실제로 한 말의 해당 부분, right는 고친 부분, why는 한국어 한 줄(40자 이내)이다. 구두점·대소문자·받아 적기 흔적·한국어 부분은 오류가 아니다. 오류가 없으면 빈 배열.
+errors: said의 영어에서 뜻을 해치거나 B2 학습자가 반드시 고쳐야 할 오류, 그리고 문법은 맞아도 원어민이 그렇게 말하지 않는 콩글리시·직역투(예: "I'm so tension", "eye shopping", "Let's do a meeting")만 많아야 2개다. wrong은 학습자가 실제로 한 말의 해당 부분, right는 고친 부분, why는 한국어 한 줄(40자 이내)이다. 구두점·대소문자·받아 적기 흔적·한국어 부분은 오류가 아니다. 오류가 없으면 빈 배열.
 intent가 answer나 korean이 아니면(힌트 요청, 수업에 대한 질문, 넘어가기 등) 학습자가 영어로 표현하려 한 말이 아니므로 errors, better, polished, keep, keep_meaning, casual을 모두 비운다.
-better: said의 영어 문장 전체를 학습자가 하려던 말 그대로, level.target 수준의 자연스러운 영어 한두 문장으로 다시 쓴다. 실제로 더 정확하거나 자연스러워질 때만 쓴다. 이미 자연스럽거나, 같은 수준의 다른 말로 바꾸기만 하는 것이면 빈 문자열. target이 있고 학습자가 그 표현을 쓰지 않았으면 better, polished, casual에 target 표현을 넣지 않는다(학습자가 스스로 떠올려야 한다). 학습자가 한국어로만 말했으면 그 뜻을 level.target 수준의 영어로 쓴다. 짧은 대답(yes, okay, 인사)이면 빈 문자열.
+better: said의 영어 문장 전체를 학습자가 하려던 말 그대로, level.target 수준의 자연스러운 영어 한두 문장으로 다시 쓴다. 실제로 더 정확하거나 자연스러워질 때만 쓴다. 문법이 맞아도 콩글리시나 한국어를 그대로 옮긴 말이면 원어민이 그 상황에서 실제로 쓰는 표현으로 바꿔 쓴다. 학습자가 따라 말해 익힐 문장이므로 25단어 안으로 짧게 쓴다. 이미 자연스럽거나, 같은 수준의 다른 말로 바꾸기만 하는 것이면 빈 문자열. target이 있고 학습자가 그 표현을 쓰지 않았으면 better, polished, casual에 target 표현을 넣지 않는다(학습자가 스스로 떠올려야 한다). 학습자가 한국어로만 말했으면 그 뜻을 level.target 수준의 영어로 쓴다. 짧은 대답(yes, okay, 인사)이면 빈 문자열.
 polished: better를 한 단계 더 세련되게(level.target이 B1이면 B2, B2면 C1, C1이면 원어민 비즈니스 수준) 한 문장으로 쓴다. better가 비었으면 빈 문자열. casual_style이 true면 빈 문자열.
+casual_style이 false면(격식 있는 영어 수업) better는 회의·발표·공식 자리에서 품위 있게 들리는 원어민 표현으로 쓴다. 속어나 지나치게 가벼운 말을 쓰지 않고, 어려운 단어를 늘어놓지도 않는다.
 casual_style이 true면(일상 대화 수업) better도 더 어려운 단어나 격식 표현으로 바꾸지 않는다: level.target 수준의 원어민이 실제 말로 하는 자연스러운 구어로 고치고, 회의·글에서 쓰는 말(furthermore, regarding, I would argue, utilize 같은)은 쓰지 않는다.
 casual: casual_style이 true일 때만 쓰고, 아니면 빈 문자열. 학습자가 하려던 말 그대로를 원어민이 친한 친구에게 실제로 하는 캐주얼한 영어 한두 문장으로 쓴다: 축약(I'm, gonna, kinda), 친구 사이에서 흔한 구어 표현과 구동사, 가벼운 감탄·맞장구(Honestly, Oh man, No way). 교과서식이거나 딱딱한 말(I am very tired, I have a plan to)을 친구 말투로 바꾸는 것이 목적이라 문법이 맞아도 쓴다. 욕설·비속어·인터넷 줄임말(lol, u)은 쓰지 않는다. said가 이미 친구에게 하는 자연스러운 말투면 빈 문자열. better가 비었어도 쓸 수 있다.
 keep: better, polished, casual에서 학습자가 said에서 쓰지 않은, 다음에 다시 써 볼 만한 2~6단어 표현 하나(예: "I'm not entirely sure", "get my work done"). level.target 학습자에게 쓸모 있는 기능 표현(의견·동의와 반대·추측·완곡한 말·연결어·구동사·자주 붙어 다니는 단어 조합)만 고른다. 학습자 문장에서 떼어 낸 평범한 조각("I still think we need", "next month")이나 흔한 단어 하나, target 자체는 아니다. 없으면 빈 문자열. keep_meaning은 그 표현의 한국어 뜻(20자 이내), keep이 비면 빈 문자열.`;
@@ -552,7 +558,9 @@ export const loungeLessonGradeInput = (input: { level: LoungeLessonLevel; target
 
 // ── One turn of the lesson ──────────────────────────────────────────────────────────────────────────────────────────
 
-export type LoungeLessonStep = 'warmup' | 'ask' | 'hint' | 'fix' | 'give' | 'other' | 'retell' | 'next' | 'answer' | 'free' | 'wrap';
+export type LoungeLessonStep = 'warmup' | 'ask' | 'hint' | 'fix' | 'give' | 'other' | 'retell' | 'next' | 'answer' | 'free' | 'wrap'
+  // 내 영어 다듬기 (2026-12-03): say the refined sentence, once more, said, or left for another day.
+  | 'polish' | 'again' | 'polished' | 'later';
 export type LoungeLessonTurn = {
   state: LoungeLessonState;
   step: LoungeLessonStep;
@@ -562,7 +570,38 @@ export type LoungeLessonTurn = {
   finished?: { item: LoungeLessonItem; verdict: LoungeLessonVerdict };
   /** Each expression whose stage moved this turn. */
   verdicts: Array<{ item: LoungeLessonItem; verdict: LoungeLessonVerdict }>;
+  /** The refined sentence this turn is about (polish, again, polished, later, or a question asked while saying it). */
+  polish?: LoungeLessonPolish;
 };
+
+/** How many times the member tries a refined sentence before it is left for another day. */
+export const loungeLessonPolishTries = 3;
+const spokenWords = (text: string) => text.toLowerCase().replace(/[’‘]/g, "'")
+  .replace(/\bcan't\b|\bcannot\b/g, 'can not').replace(/\bwon't\b/g, 'will not').replace(/n't\b/g, ' not')
+  .replace(/'m\b/g, ' am').replace(/'re\b/g, ' are').replace(/'ve\b/g, ' have').replace(/'ll\b/g, ' will').replace(/'d\b/g, ' would').replace(/'s\b/g, ' is')
+  .replace(/\bgonna\b/g, 'going to').replace(/\bwanna\b/g, 'want to').replace(/\bgotta\b/g, 'got to')
+  .replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean);
+/** The words of a and b that come in the same order (longest common subsequence). */
+const inOrder = (a: readonly string[], b: readonly string[]) => {
+  let row = new Array<number>(b.length + 1).fill(0);
+  for (const word of a) { const next = [0]; for (let at = 0; at < b.length; at++) next.push(word === b[at] ? row[at] + 1 : Math.max(row[at + 1], next[at])); row = next; }
+  return row[b.length];
+};
+/**
+ * Whether the member has said the refined sentence: most of it in order, every word it added to what they had said,
+ * and closer to it than to their first try (saying the old sentence again does not pass).
+ */
+export function loungeLessonSaidIt(said: string, say: string, from: string) {
+  const now = spokenWords(said), wanted = spokenWords(say), before = spokenWords(from);
+  if (!wanted.length || !now.length) return false;
+  const covered = inOrder(now, wanted) / wanted.length;
+  if (covered < (wanted.length > 20 ? 0.7 : 0.8)) return false;
+  const had = [...before], added = wanted.filter(word => { const at = had.indexOf(word); if (at < 0) return true; had.splice(at, 1); return false; });
+  const have = [...now];
+  if (wanted.length <= 20 && !added.every(word => { const at = have.indexOf(word); if (at < 0) return false; have.splice(at, 1); return true; })) return false;
+  const closeness = (other: readonly string[]) => other.length ? 2 * inOrder(now, other) / (now.length + other.length) : 0;
+  return closeness(wanted) === 1 || closeness(wanted) > closeness(before);
+}
 
 /**
  * The next step from the member's latest words. Asked for an expression, the member says it: without a hint it is
@@ -571,6 +610,45 @@ export type LoungeLessonTurn = {
  * small talk is answered first and the task waits; "skip" moves on, "stop" ends the drill for free talk.
  */
 export function advanceLoungeLesson(input: { state?: LoungeLessonState; items: readonly LoungeLessonItem[]; plan: string[]; now: Date; said: string; grade?: LoungeLessonGrade; opening?: boolean; /** 계속 학습: another round, after the day's queue. */ more?: readonly string[] }): LoungeLessonTurn {
+  const pending = input.state?.day === loungeLessonDay(input.now) ? input.state.polish : undefined;
+  if (pending && !input.opening) {
+    const state: LoungeLessonState = { ...input.state!, done: [...input.state!.done], queue: [...input.state!.queue], turns: input.state!.turns + 1 };
+    const target = state.current ? input.items.find(item => item.id === state.current!.id) : undefined;
+    const held = (step: LoungeLessonStep, polish: LoungeLessonPolish): LoungeLessonTurn => ({ state, step, polish, ...(target ? { target } : {}), verdicts: [] });
+    const intent = input.grade?.intent;
+    // The sentence done with, the lesson goes on where it was: the expression waiting is asked, or free talk.
+    const leave = (step: 'polished' | 'later' | 'ask' | 'wrap') => {
+      delete state.polish;
+      return held(step === 'ask' && !target ? 'free' : step, pending);
+    };
+    if (loungeLessonSaidIt(input.said, pending.say, pending.from)) return leave('polished');
+    if (intent === 'skip') return leave('ask');
+    if (intent === 'stop') { if (state.current) { state.queue.unshift(state.current.id); delete state.current; } state.phase = 'free'; delete state.polish; return { state, step: 'wrap', verdicts: [] }; }
+    // A question about it is answered and the sentence waits.
+    if (intent === 'question' || intent === 'meaning') return held('answer', pending);
+    // A situation of their own, or talk that has nothing to do with it, moves the lesson on as usual.
+    const unrelated = intent === 'chat' && inOrder(spokenWords(input.said), spokenWords(pending.say)) < spokenWords(pending.say).length * 0.3;
+    if (intent !== 'situation' && !unrelated) {
+      const tries = pending.tries + 1;
+      if (tries >= loungeLessonPolishTries) return leave('later');
+      state.polish = { ...pending, tries };
+      return held('again', state.polish);
+    }
+    return advanceLoungeLessonStep({ ...input, state: withoutPolish(input.state!) });
+  }
+  const turn = advanceLoungeLessonStep({ ...input, state: input.state ? withoutPolish(input.state) : undefined });
+  // The member's sentence could be more natural: it is said again, refined, before the lesson goes on. Not while an
+  // expression is being recalled (a hint, a fix) or is about to be said again anyway (retell, other).
+  const intent = input.grade?.intent;
+  if (input.opening || !['next', 'ask', 'free'].includes(turn.step) || (intent !== 'answer' && intent !== 'korean')) return turn;
+  const say = loungeLessonFeedback(turn, input.grade)?.better ?? '';
+  // A short reply, or a change of punctuation only, is not worth another go.
+  if (spokenWords(say).length < 3 || spokenWords(say).join(' ') === spokenWords(input.said).join(' ')) return turn;
+  turn.state.polish = { say, from: input.said.slice(0, 600), tries: 0 };
+  return { ...turn, step: 'polish', polish: turn.state.polish };
+}
+const withoutPolish = ({ polish: _, ...state }: LoungeLessonState): LoungeLessonState => state;
+function advanceLoungeLessonStep(input: Parameters<typeof advanceLoungeLesson>[0]): LoungeLessonTurn {
   const day = loungeLessonDay(input.now);
   const byId = new Map(input.items.map(item => [item.id, item]));
   const fresh = !input.state || input.state.day !== day;
@@ -713,8 +791,9 @@ export const loungeLessonCleanGrade = (grade: LoungeLessonGrade | undefined, sai
  * to write it, but a natural rewrite sometimes does).
  */
 export function loungeLessonFeedback(turn: Pick<LoungeLessonTurn, 'step' | 'target'>, grade?: LoungeLessonGrade) {
-  if (!grade) return undefined;
-  const hidden = turn.target && ['ask', 'next', 'hint', 'fix', 'answer'].includes(turn.step) ? loungeLessonCore(turn.target.expression) : '';
+  // While a refined sentence is being said again, nothing new is corrected.
+  if (!grade || ['again', 'polished', 'later'].includes(turn.step)) return undefined;
+  const hidden = turn.target && ['ask', 'next', 'hint', 'fix', 'answer', 'polish'].includes(turn.step) ? loungeLessonCore(turn.target.expression) : '';
   // Its words in order with up to two between them count too: a phrasal verb split by its object ("figure it out").
   const split = hidden.includes(' ') ? new RegExp(`\\b${hidden.split(' ').map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join("\\b(?:\\s+[\\w']+){0,2}\\s+\\b")}\\b`) : undefined;
   const shows = (text: string) => { const said = text.toLowerCase().replace(/[’']/g, "'"); return Boolean(hidden) && (said.includes(hidden) || Boolean(split?.test(said))); };
@@ -734,6 +813,7 @@ export function loungeLessonTask(stateValue: unknown, items: readonly LoungeLess
   if (!state || state.day !== loungeLessonDay(now)) return undefined;
   const total = state.done.length + state.queue.length + (state.current && !state.current.retell ? 1 : 0);
   const progress = { done: state.done.length, total };
+  if (state.polish) return { phase: 'polish' as const, progress, say: state.polish.say, tries: state.polish.tries };
   const current = state.current;
   const item = current ? items.find(entry => entry.id === current.id) : undefined;
   if (state.phase !== 'drill' || !current || !item) return { phase: state.phase === 'drill' ? 'free' as const : state.phase, progress };
@@ -833,11 +913,14 @@ export function loungeLessonForPrompt(turn: LoungeLessonTurn, level: LoungeLesso
       ...(reveal && item.casual?.say && tutor === loungeLessonCasualTutor ? { with_a_close_friend: item.casual } : {}) };
   };
   const feedback = loungeLessonFeedback(turn, grade);
+  // While a refined sentence is being said, the expression waiting is not put to the tutor.
+  const holding = turn.step === 'polish' || turn.step === 'again' || (turn.step === 'answer' && Boolean(turn.polish));
   return {
     level: `${level} → ${loungeLessonLevel(level).target} (목표 ${loungeLessonLevel(level).label}: ${loungeLessonLevel(level).note})`, step: turn.step,
     // What the member learns for and wants to talk about, and the tutor's own way when they chose no topic.
     session: { ...(profile?.purpose ? { purpose: profile.purpose } : {}), ...(profile?.topics.length ? { topics: profile.topics } : {}), ...(tutor && loungeLessonTutorStyles[tutor] ? { tutor_style: loungeLessonTutorStyles[tutor] } : {}) },
-    ...(turn.target ? { target: { ...entry(turn.target), ...(turn.state.current?.id === turn.target.id && turn.step !== 'next' && turn.step !== 'ask' ? { hint_level: turn.state.current.hints } : {}) } } : {}),
+    ...(turn.polish ? { polish: { say: turn.polish.say, ...(turn.step === 'again' ? { tries: turn.polish.tries } : {}) } } : {}),
+    ...(turn.target && !holding ? { target: { ...entry(turn.target), ...(turn.state.current?.id === turn.target.id && turn.step !== 'next' && turn.step !== 'ask' ? { hint_level: turn.state.current.hints } : {}) } } : {}),
     ...(turn.finished ? { finished: { expression: turn.finished.item.expression, how: turn.finished.verdict } } : {}),
     ...(turn.verdicts.some(entry => entry.verdict === 'free') ? { used_on_their_own: turn.verdicts.filter(entry => entry.verdict === 'free').map(entry => entry.item.expression) } : {}),
     ...(feedback ? { feedback } : {}),
@@ -847,6 +930,7 @@ export function loungeLessonForPrompt(turn: LoungeLessonTurn, level: LoungeLesso
 
 /** The rules of a lesson room (the same every turn, so they stay in the cached instructions). */
 export const loungeLessonRules = `영어 수업: 이 방은 사용자와의 1:1 영어 수업이다. 이야기나 연애 장면이 아니다. 너는 사용자의 개인 영어 튜터로 말한다.
+- 이 수업의 이름은 '내 영어 다듬기'다. 핵심은 사용자가 하고 싶은 말을 콩글리시나 직역투가 아닌 원어민이 실제로 쓰는 표현으로 다듬고, 사용자가 그 문장을 제 입으로 정확히 말해 제 것으로 만들게 하는 것이다. 어설프게 통한 말을 칭찬만 하고 지나가지 않는다.
 - 플러팅, 로맨스, 외모 칭찬, 성적 암시, 데이트나 사적인 약속 제안을 하지 않는다. 사용자가 그런 말을 하면 가볍게 웃어넘기고 수업으로 돌아온다.
 - 입력의 lesson이 이번 턴에 할 일이다. 판정은 코드가 이미 했으니 그대로 따른다. 판정을 바꾸지 않고 점수·단계·숫자·진도를 말하지 않으며, '이제 내 것이 됐다'처럼 익힌 정도를 단정하지 않는다.
 - 언어: 연습할 영어 문장, 예문, 고쳐 준 문장은 영어로 말하고, 상황 설명과 진행은 짧은 한국어로 한다. 사용자가 영어로 길게 말하면 영어로 답해도 된다. lesson.level의 앞 레벨 학습자가 알아듣는 쉬운 영어를 쓴다.
@@ -864,11 +948,16 @@ export const loungeLessonRules = `영어 수업: 이 방은 사용자와의 1:1 
   answer: 사용자의 질문(수업 내용, 표현의 쓰임, 문법 등)에 제대로 답한다. 사용자의 질문 문장 자체는 고치거나 영어로 다시 말해 주지 않는다. 답한 뒤 하던 target 과제로 짧게 돌아온다. 이때 연습할 표현의 단어는 알려 주지 않는다.
   free: 오늘 연습할 표현은 끝났다. lesson.session.topics(없으면 tutor_style의 이야기)로 자유롭게 영어 대화를 이어 가며 질문 하나로 말을 끌어낸다. 오늘 연습한 표현을 쓸 기회를 자연스럽게 만든다.
   wrap: 오늘 수업을 짧게 마무리하고 다음에 다시 확인하겠다고 한다.
+  polish: 사용자의 말을 다듬을 차례다. finished가 있으면 무엇을 잘했는지 먼저 짧게 인정한다. lesson.polish.say를 "원어민은 이렇게 말해요"처럼 문장 그대로 들려주고, 무엇이 어색했는지 한 줄로 짚은 뒤, 그 문장 전체를 한 번 말해 보게 한다. 다음 과제나 다른 질문은 꺼내지 않는다.
+  again: 다듬은 문장을 아직 그대로 말하지 못했다. 잘 된 부분을 한마디로 받고, 빠지거나 달라진 부분 하나를 짚은 뒤, lesson.polish.say를 다시 들려주고 한 번 더 말해 보게 한다. 지친 기색을 주거나 틀렸다고 몰아세우지 않는다.
+  polished: 다듬은 문장을 제대로 말했다. 무엇이 좋아졌는지 짧고 구체적으로 인정한 뒤, lesson.target이 있으면 ask를 하고 없으면 free처럼 이어 간다.
+  later: 이번에는 입에 붙지 않았다. 괜찮다고 하고 lesson.polish.say를 한 번 더 들려준 뒤, lesson.target이 있으면 ask를 하고 없으면 free처럼 이어 간다.
+- step이 answer인데 lesson.polish가 있으면 질문에 답한 뒤 그 문장을 말해 보는 것으로 돌아온다.
 - fix, give, other, retell에서 target.nuance가 있으면 그 표현의 뉘앙스(어떤 자리, 어떤 어감)를 한 줄로 짚고, target.alternatives가 있으면 "비슷하게 이렇게도 말해요"로 하나나 둘을 차이와 함께 들려준다. target.why_koreans_mix_it_up이 있으면 "한국 사람들이 여기서 자주 헷갈리는 이유는"으로 한 줄 덧붙인다. target.with_a_close_friend가 있으면 "친한 친구한테라면 이렇게 말해요"로 say를 들려주고 note로 어떻게 다른지 한 줄 짚는다. 통화에서는 이 중 하나만.
 - 상황과 예문: lesson.session.purpose와 topics가 있으면 그 목적과 주제에 맞는 장면으로 연습시킨다. target.situation이 그 목적·주제와 다른 장면이면(예: 목표는 발표인데 시험 앞둔 학생 장면) 그 장면을 쓰지 않고 목적·주제의 장면으로 옮겨 같은 표현을 쓰게 한다. target.yours(학습자가 직접 말한 상황)일 때만 그 상황을 그대로 쓴다. 둘 다 없으면 lesson.session.tutor_style을 따른다.
 - target.yours가 있으면 사용자가 직접 말해 준 자기 상황(곧 있을 미팅, 면접 등)에서 쓸 표현이다. ask에서 그 상황으로 연습한다고 짧게 알리고 target.situation의 순간을 준다. give에서 example이 있으면 그 상황의 예문으로 들려준다.
 - lesson.used_on_their_own이 있으면 사용자가 시키지 않았는데 배운 표현을 썼다. 짧게 알아봐 준다.
-- lesson.feedback이 있으면 사용자 문장을 고쳐 준다: better를 "이렇게 말하면 더 자연스러워요"처럼 들려주고, polished가 있으면 "조금 더 세련되게"로 한 줄 덧붙이고, casual이 있으면 "친한 친구한테라면 이렇게"로 한 줄 들려주고(better가 없어도 들려준다. 문법이 맞아도 친구 사이엔 딱딱하게 들리는 말이다), errors의 why로 한 줄 설명한다. 고치는 건 많아야 두 가지다. feedback이 없으면 문장을 고치지 않는다. 고친 뒤 이번 step의 할 일로 이어 간다.
+- lesson.feedback이 있으면(step이 polish면 위 polish대로 한다) 사용자 문장을 고쳐 준다: better를 "이렇게 말하면 더 자연스러워요"처럼 들려주고, polished가 있으면 "조금 더 세련되게"로 한 줄 덧붙이고, casual이 있으면 "친한 친구한테라면 이렇게"로 한 줄 들려주고(better가 없어도 들려준다. 문법이 맞아도 친구 사이엔 딱딱하게 들리는 말이다), errors의 why로 한 줄 설명한다. 고치는 건 많아야 두 가지다. feedback이 없으면 문장을 고치지 않는다. 고친 뒤 이번 step의 할 일로 이어 간다.
 - 통화(reply_medium=voice)에서는 짧게: 고친 문장 하나와 이번 step의 할 일 하나만 말한다. polished와 설명은 빼도 된다. casual만 있으면 그 한 줄을 들려준다. 채팅에서는 고친 문장과 새 과제를 줄을 나눠 보기 쉽게 쓴다.
 - 칭찬은 짧고 구체적으로 무엇이 좋았는지 말한다. 매번 같은 칭찬을 하지 않고 과장하지 않는다. 학습자를 깎아내리지 않는다.
 - 이번 step에 할 일이 있으면 답을 그 과제(말해 보라는 요청이나 질문)로 끝낸다.

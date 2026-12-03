@@ -1759,7 +1759,7 @@ ${photoRule}`;
       if (moreAsked && prior?.day === today && prior.order === loungeLessonPlanOrder) await fill(planLoungeLessonMore(items, prior, now), more);
       const opening = body.reason === 'opening' && !lastHuman;
       const current = prior?.day === today ? prior.current : undefined;
-      const target = current && !current.retell ? items.find(item => item.id === current.id) : undefined;
+      const target = current && !current.retell && !prior?.polish ? items.find(item => item.id === current.id) : undefined;
       const lastHumanAt = recent.map(message => message.kind).lastIndexOf('human');
       const askedMessage = lastHumanAt > 0 ? recent.slice(0, lastHumanAt).reverse().find(message => message.kind === 'host') : undefined;
       const today_ = new Set([...(prior?.day === today ? [...prior.queue, ...prior.done.map(done => done.id)] : []), ...plan]);

@@ -45,16 +45,16 @@ const fairness = [
   { title: '정답을 먼저 보여 주지 않아요', text: '영어 표현은 내가 스스로 떠올려 말할 때까지 숨겨요. 힌트를 받고 말하면 "힌트로 말함", 혼자 말하면 "스스로 말함", 다른 날 또 말하면 "내 것"에 가까워져요.' },
   { title: '결과는 규칙이 정해요', text: '협상 상대는 정해진 규칙대로만 양보하고, 말로 구슬려도 한계선을 넘지 않아요. 면접 꼬리 질문도 고른 압박 단계에 따라 정해져요.' },
   { title: '끝나면 코치로 돌아와요', text: '협상가와 면접관은 훈련이 끝나면 역할을 내려놓고 코치가 되어 잘한 수와 놓친 수, 다음에 쓸 팁을 짚어 줘요.' },
-  { title: '내 목표에 맞춰요', text: '영어 수업은 시작할 때 목표 레벨, 학습 목적, 대화하고 싶은 주제를 고르면 그에 맞는 상황으로 수업을 이끌어요.' },
+  { title: '내 목표에 맞춰요', text: '내 영어 다듬기는 시작할 때 목표 레벨, 학습 목적, 대화하고 싶은 주제를 고르면 그에 맞는 상황으로 수업을 이끌어요.' },
 ];
 const trustItems = [
   { icon: Eye, title: '가상의 인물이에요', text: '모든 캐릭터와 사진, 목소리는 AI로 만든 가상의 인물이에요. 실제 전문가의 조언이나 공인 시험·평가를 대신하지 않아요.' },
-  { icon: ShieldCheck, title: '훈련은 훈련답게', text: '영어 수업과 실전 훈련에서는 연애나 플러팅을 하지 않아요. 압박 면접도 답의 내용만 파고들고 사람을 깎아내리지 않아요.' },
+  { icon: ShieldCheck, title: '훈련은 훈련답게', text: '내 영어 다듬기와 실전 훈련에서는 연애나 플러팅을 하지 않아요. 압박 면접도 답의 내용만 파고들고 사람을 깎아내리지 않아요.' },
   { icon: Lock, title: '내 기록은 내 계정에', text: '학습 어휘와 피드백, 훈련 결과는 내 계정에만 보관되고, 계정을 삭제하면 모두 지워져요.' },
   { icon: Target, title: '숫자는 연습용이에요', text: '협상 결과와 면접 점수는 연습을 돕기 위한 지표예요. 실제 협상이나 채용 결과를 보장하지 않아요.' },
 ];
 const startSteps = [
-  { icon: Target, title: '실전 훈련을 골라요', text: '홈의 ‘실전체험’에서 실전영어·협상·면접·글쓰기·문학·여행·미술 중 오늘 연습할 분야를 골라요.' },
+  { icon: Target, title: '실전 훈련을 골라요', text: '홈의 ‘실전체험’에서 내 영어 다듬기·협상·면접·글쓰기·문학·여행·미술 중 오늘 연습할 분야를 골라요.' },
   { icon: UserRound, title: '목표와 상황을 정해요', text: '영어는 목표 레벨과 주제를, 협상은 상황과 난이도를, 면접은 직무와 압박 단계를 골라요.' },
   { icon: Mic, title: '직접 말하고 고쳐요', text: '채팅으로, 또는 전화로 직접 말해요. 끝나면 피드백과 결과가 기록으로 남아요.' },
 ];
@@ -140,7 +140,7 @@ export function LoungeIntroduction() {
         <p>사석의 캐릭터는 정답을 알려 주는 선생님이 아니라, 실제 상황의 상대예요. 회의 자리, 협상 테이블, 면접장을 만들어 주고 내가 먼저 말하게 해요. 막히면 한 단계씩만 힌트를 주고, 말한 뒤에는 내 문장을 목표 레벨로 고쳐 줘요.</p>
         <ul className="lounge-intro-points"><li><MessageCircle size={16} /> 상황 제시 → 직접 말하기 → 힌트 → 교정 → 다른 상황에서 다시</li><li><GraduationCap size={16} /> 목표 레벨 B1 초급 · B2 중급 · C1 상급</li><li><Target size={16} /> 내가 고른 목적과 주제(업무, 여행, 연애, 취업…)에 맞춘 장면</li></ul>
       </div>
-      <div className="lounge-intro-phone reveal" aria-label="영어 수업 화면 예시">
+      <div className="lounge-intro-phone reveal" aria-label="내 영어 다듬기 화면 예시">
         <img src="/lounge/hotel-lounge-night-v1.webp" alt="" />
         <div className="lounge-intro-phone-shade" aria-hidden="true" />
         <div className="lounge-intro-phone-top"><span><i /> LESSON</span><b>비즈니스 영어 · 오늘 2/6</b></div>
@@ -161,7 +161,7 @@ export function LoungeIntroduction() {
         <div className="lounge-intro-remember">{records.map(item => <article key={item.title}><item.icon size={18} /><div><b>{item.title}</b><small>{item.text}</small></div></article>)}</div>
       </div>
       <div className="reveal">
-        <div className="lounge-intro-bond-who"><img src={getLoungeHost('closer').portrait} alt="" /><span><b>실전 훈련의 네 가지 약속</b><small>영어 수업 · 협상 · 면접</small></span></div>
+        <div className="lounge-intro-bond-who"><img src={getLoungeHost('closer').portrait} alt="" /><span><b>실전 훈련의 네 가지 약속</b><small>내 영어 다듬기 · 협상 · 면접</small></span></div>
         <ol className="lounge-intro-ladder" aria-label="실전 훈련의 원칙">
           {fairness.map((item, index) => <li key={item.title} style={{ ['--i' as string]: index }}><span className="dot">{index + 1}</span><div><b>{item.title}</b><p>{item.text}</p></div></li>)}
         </ol>
@@ -183,8 +183,8 @@ export function LoungeIntroduction() {
       <div className="lounge-intro-split-copy reveal">
         <span className="lounge-intro-number">04 · VOICE PRACTICE</span>
         <h2 id="lounge-intro-voice-title">실전은 말로 하니까,<br />연습도 전화로.</h2>
-        <p>영어 수업도, 협상도, 면접도 전화로 할 수 있어요. 타이핑할 시간 없이 바로 답해야 하는 긴장감까지 그대로 연습해요. 통화가 끝나면 그 내용이 채팅과 기록으로 이어져요.</p>
-        <ul className="lounge-intro-points"><li><Phone size={16} /> 말하면 바로 대답하는 실시간 통화</li><li><AudioLines size={16} /> 영어 수업에서는 영어로 말해도 그대로 알아들어요</li><li><Mic size={16} /> 영어 수업과 실전 훈련 통화는 테스트 기간 동안 무료예요</li></ul>
+        <p>내 영어 다듬기도, 협상도, 면접도 전화로 할 수 있어요. 타이핑할 시간 없이 바로 답해야 하는 긴장감까지 그대로 연습해요. 통화가 끝나면 그 내용이 채팅과 기록으로 이어져요.</p>
+        <ul className="lounge-intro-points"><li><Phone size={16} /> 말하면 바로 대답하는 실시간 통화</li><li><AudioLines size={16} /> 내 영어 다듬기는 영어로 말해도 그대로 알아들어요</li><li><Mic size={16} /> 내 영어 다듬기와 실전 훈련 통화는 테스트 기간 동안 무료예요</li></ul>
       </div>
     </section>
 

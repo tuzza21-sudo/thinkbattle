@@ -17,10 +17,10 @@ export function loungePracticeOffers(characterId: string): LoungePracticeOffer[]
   const name = getLoungeCharacter(characterId)?.name ?? '';
   const offers: LoungePracticeOffer[] = [];
   const tutor = loungeTutorOf(characterId);
-  if (tutor) offers.push({ key: 'lesson', short: '영어 수업', title: `${name}의 1:1 영어 수업`, Icon: GraduationCap, scenario: loungeTutors[tutor].lesson, note: '이야기와 따로, 영어에만 집중해요.', points: [
-    '배우고 싶은 표현을 넣으면 쓰이는 상황을 주고 직접 말해 보게 해요.',
-    '표현마다 중요도·난이도를 보여 주고, 내 문장을 B2·C1 수준으로 고쳐 줘요.',
-    '다른 날 다시 물어 진짜 내 것이 됐는지 확인해요. 전화로도, 채팅으로도.',
+  if (tutor) offers.push({ key: 'lesson', short: '내 영어 다듬기', title: `${name}의 내 영어 다듬기`, Icon: GraduationCap, scenario: loungeTutors[tutor].lesson, note: '이야기와 따로, 영어에만 집중해요.', points: [
+    tutor === 'teachertutor' ? '콩글리시 대신 원어민이 평소에 쓰는 자연스러운 일상 표현으로 다듬어 줘요.' : '회의·협상·발표에 어울리는 격식과 품위 있는 원어민 표현으로 다듬어 줘요.',
+    '다듬은 문장은 내 입으로 제대로 말할 때까지 다시 말해 봐요.',
+    '내 상황과 배우고 싶은 표현도 넣고, 다른 날 다시 물어 내 것이 됐는지 확인해요. 전화로도, 채팅으로도.',
   ] });
   const trainer = loungeTrainerOf(characterId);
   if (trainer) {
