@@ -1,5 +1,5 @@
-import { lazy, Suspense, useCallback, useState, useEffect, type ReactNode } from 'react';
-import { Navigate, Routes, Route, useLocation } from 'react-router-dom';
+import { lazy, Suspense, useCallback, useState, useEffect, useEffectEvent, type ReactNode } from 'react';
+import { Navigate, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import './App.css';
 import './components/HomeStudio.css';
 import './components/ServiceStudio.css';
@@ -8,7 +8,7 @@ import { ProfileCompletionDialog } from './components/ProfileCompletionDialog';
 import { BetaRecruitPopup } from './components/BetaRecruitPopup';
 import { listenForAppAuthReturn } from './lib/nativeApp';
 import { listenForPushTaps } from './lib/appPush';
-import { listenForIncomingCalls } from './lib/appIncomingCall';
+import { incomingLoungeRing, listenForIncomingCalls } from './lib/appIncomingCall';
 import { AppPushBanner } from './components/AppPushBanner';
 import { captureMetaClickId, initMetaPixel, trackMetaOnce, trackMetaPageView } from './lib/metaPixel';
 import { captureFirstTouch, saveFirstTouch } from './lib/attribution';
@@ -65,7 +65,11 @@ function LoungeHomeRedirect() {
 }
 
 function App() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  const openIncomingCall = useEffectEvent((room: string, ring: string, receivedAt: number) => {
+    navigate(`/lounge/${room}?ring=${ring}`, { replace: true, state: { callReceivedAt: receivedAt } });
+  });
   const normalizedPath = pathname.replace(/\/$/, '') || '/';
   const isHomeRoute = ['/debate', '/about', '/simulation'].includes(normalizedPath)
     || normalizedPath.startsWith('/simulation/')
@@ -114,7 +118,11 @@ function App() {
   // Ad measurement: the pixel starts once, every screen counts as a page view, and a new member counts once.
   useEffect(() => { captureFirstTouch(); captureMetaClickId(); initMetaPixel(); }, []);
   // In the app, a sign-in finished in the browser tab comes back here (nativeApp.ts).
-  useEffect(() => { void listenForAppAuthReturn(); void listenForPushTaps(); void listenForIncomingCalls(); }, []);
+  useEffect(() => {
+    void listenForAppAuthReturn();
+    void listenForPushTaps();
+    void listenForIncomingCalls((room, ring, receivedAt) => openIncomingCall(room, ring, receivedAt));
+  }, []);
   useEffect(() => { trackMetaPageView(); }, [pathname]);
   useEffect(() => {
     if (user && !user.isAnonymous && Date.now() - Date.parse(user.createdAt) < 7 * 86_400_000) trackMetaOnce('CompleteRegistration', user.id);
@@ -194,7 +202,8 @@ function App() {
 
   // The lounge (and the app, which opens it) waits on its own dark brown, so the start is one colour from the splash on (2026-11-08).
   const loungeRoute = normalizedPath === '/' || normalizedPath.startsWith('/lounge') || Boolean(seoGuideByPath(normalizedPath));
-  const loungeWaiting = <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100dvh', background: '#1a110d', color: '#b39d88', fontSize: 14 }}>화면을 준비하고 있습니다...</div>;
+  const waitingForCall = Boolean(incomingLoungeRing(normalizedPath.split('/')[2], search));
+  const loungeWaiting = <div role="status" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100dvh', background: '#1a110d', color: '#b39d88', fontSize: 14 }}>{waitingForCall ? '음성모드 연결중…' : '화면을 준비하고 있습니다...'}</div>;
 
   if (authLoading) {
     if (loungeRoute) return loungeWaiting;

@@ -17,6 +17,52 @@ export const loungeRingMissedAfterMs = 55_000;
 /** How long after it was picked up a call still counts as the character's own (a call not closed properly). */
 export const loungeAnsweredCallWindowMs = 60 * 60_000;
 
+/** The opening heard on a scheduled call, recorded ahead of time in the character's own voice. */
+export const loungeCallGreetings: Readonly<Record<string, string>> = {
+  jaeseok: '여보세요? 저예요. 잠깐 이야기할 수 있어요?',
+  ina: '여보세요? 서연이에요. 지금 잠깐 괜찮아요?',
+  auditor: '여보세요? 도현이에요. 잠깐 이야기해도 돼요?',
+  closer: '여보세요? 지금 잠깐 통화 가능합니까?',
+  velvet: '여보세요? 저예요. 잠깐 목소리 좀 들을까요?',
+  trickster: '여보세요? 나야. 지금 잠깐 통화 돼?',
+  diplomat: '여보세요? 저예요. 지금 이야기해도 괜찮아요?',
+  poker: '여보세요? 저예요. 지금 잠깐 괜찮아요?',
+  teacher: '여보세요? 유진이에요. 잠깐 통화 괜찮아요?',
+  interpreter: '여보세요? 정우예요. 지금 잠깐 통화 괜찮으세요?',
+  teachertutor: 'Hi, it’s Yujin. Ready to practice some English?',
+  interpretertutor: 'Hello, it’s Jungwoo. Is now a good time for our English practice?',
+};
+
+/**
+ * The same opening in 반말, for a character who speaks it with this member: from the relationship stage its sheet turns
+ * casual at (casualFromStage), or once the two agreed on it in the room (room_memory speech_level). The server picks
+ * (api/lounge.ts call-greeting) by the rule a reply follows. 백도하 speaks 반말 from the start, so has one opening.
+ */
+export const loungeCallCasualGreetings: Readonly<Record<string, string>> = {
+  jaeseok: '여보세요? 나야. 잠깐 얘기할 수 있어?',
+  ina: '여보세요? 나 서연이. 지금 잠깐 괜찮아?',
+  auditor: '여보세요? 나 도현이. 잠깐 얘기해도 돼?',
+  closer: '여보세요? 나야. 지금 잠깐 통화 돼?',
+  velvet: '여보세요? 나야. 잠깐 목소리 좀 듣고 싶어서.',
+  diplomat: '여보세요? 나야. 지금 얘기해도 괜찮아?',
+  poker: '여보세요? 나야. 지금 잠깐 괜찮아?',
+  teacher: '여보세요? 나 유진이. 잠깐 통화 괜찮아?',
+  interpreter: '여보세요? 나 정우. 지금 잠깐 통화 괜찮아?',
+};
+
+/** The opening for a character in the speech asked for; casual falls back to the one opening a character without a 반말 one has. */
+export const loungeCallGreeting = (characterId: string, casual: boolean) => {
+  if (casual && Object.hasOwn(loungeCallCasualGreetings, characterId)) return { text: loungeCallCasualGreetings[characterId], casual: true };
+  return Object.hasOwn(loungeCallGreetings, characterId) ? { text: loungeCallGreetings[characterId], casual: false } : undefined;
+};
+
+// These are cached by the same immutable asset rule as the site's bundles. Bump the version when regenerating clips.
+export const loungeCallGreetingUrl = (characterId: string, casual = false) =>
+  `/assets/lounge-call-greetings/v1/${characterId}${casual ? '-casual' : ''}.mp3`;
+
+export const loungeCallId = (value: unknown): value is string =>
+  typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
+
 export type LoungeCallSchedule = { id: string; time: string; days: number[]; enabled: boolean };
 export const loungeCallDayNames = ['일', '월', '화', '수', '목', '금', '토'] as const;
 /** Days as they are chosen on screen: Monday first. */

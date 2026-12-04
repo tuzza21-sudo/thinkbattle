@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Headphones, LoaderCircle, PhoneOff } from 'lucide-react';
+import { Headphones, LoaderCircle, Phone, PhoneOff } from 'lucide-react';
 import type { LoungeHostId } from '../lib/lounge';
 import { LoungeHostPortrait } from './LoungeHostPortrait';
 import { useScreenWakeLock } from '../lib/useScreenWakeLock';
@@ -11,7 +11,7 @@ import { startCallKeepAlive, stopCallKeepAlive } from '../lib/appCall';
 import { incomingCallEnded } from '../lib/appIncomingCall';
 
 export type LoungeCallProps = {
-  hostId: LoungeHostId; name: string; job?: string; place: string;
+  hostId?: LoungeHostId; name: string; job?: string; place: string;
   /** The time left today or in the room, as the room shows it. */
   remaining: string;
   /** This month's time in calls as the server counted it, and when ("이번 달 통화 12분 34초 / 60분"); the screen adds the seconds since. */
@@ -19,12 +19,11 @@ export type LoungeCallProps = {
   /** The call was just placed and the character has not picked up: nothing of the call's own state (mute) shows yet. */
   ringing?: boolean;
   preview?: boolean; lobby: boolean; connecting?: boolean; connected: boolean; audioReady?: boolean; starting?: boolean; needsConnection: boolean;
-  micOn: boolean; micDisabled: boolean; hostSpeaking: boolean; userSpeaking: boolean; pending: boolean; replyDelayed: boolean;
-  topicDisabled: boolean; chatDisabled?: boolean; chatBusy?: boolean;
+  hostSpeaking?: boolean; userSpeaking?: boolean; pending?: boolean; replyDelayed?: boolean;
   /** The model and voice pickers, shown small above the call buttons. */
   options?: ReactNode;
   notice?: ReactNode; error?: string;
-  onConnect: () => void; onMic: () => void; onTopic: () => void; onChat?: () => void; onHangUp: () => void;
+  onConnect?: () => void; onHangUp: () => void;
 };
 
 const clock = (ms: number) => { const seconds = Math.max(0, Math.floor(ms / 1000)); return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`; };
@@ -35,14 +34,15 @@ const clock = (ms: number) => { const seconds = Math.max(0, Math.floor(ms / 1000
  */
 export function LoungeCall(props: LoungeCallProps) {
   // In the app the call goes on with the screen off: a foreground service runs while this screen is open (appCall.ts).
+  const keepAlive = Boolean(props.hostId && !props.preview);
   useEffect(() => {
-    if (props.preview) return;
+    if (!keepAlive) return;
     void startCallKeepAlive();
     return () => { void stopCallKeepAlive(); incomingCallEnded(); };
-  }, [props.preview]);
+  }, [keepAlive]);
   // A call keeps the screen on, as a phone call does: a screen turning off stopped the page and dropped the call.
   useScreenWakeLock(!props.preview);
-  const live = !props.preview && !props.lobby && !props.needsConnection;
+  const live = !props.preview && !props.lobby && !props.needsConnection && !props.connecting;
   // The call time counts from the moment the character answers, as on a phone (not while it is ringing).
   const startedAt = useRef<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -61,18 +61,18 @@ export function LoungeCall(props: LoungeCallProps) {
     const timer = window.setTimeout(() => setSoundBlockedLong(true), 6000);
     return () => window.clearTimeout(timer);
   }, [soundBlocked]);
-  const showConnect = props.needsConnection && !props.connecting && !props.starting && (!props.connected || soundBlockedLong || (props.connected && props.audioReady));
+  const showConnect = props.onConnect && props.needsConnection && !props.connecting && !props.starting && (!props.connected || soundBlockedLong || (props.connected && props.audioReady));
   const status = props.ringing && !props.preview ? '음성모드 연결중…'
+    : props.hostSpeaking ? '말하는 중'
     : props.connecting ? '음성모드 연결중…'
     : props.needsConnection ? !props.connected ? '연결이 끊겼어요' : !props.audioReady ? (soundBlockedLong ? '소리를 켜면 통화가 시작돼요' : '음성모드 연결중…') : props.lobby ? '음성모드 연결중…' : '통화가 잠시 멈췄어요'
     : props.lobby ? '음성모드 연결중…'
-    : props.hostSpeaking ? '말하는 중'
     : props.userSpeaking ? '듣고 있어요'
     // A slow reply looks like any wait ("…"): the page keeps trying by itself, so there is nothing to say about it.
     : props.pending || props.replyDelayed ? '…'
     : '';
   const connectLabel = props.connecting ? '음성모드 연결중…' : !props.connected ? '다시 연결' : !props.audioReady ? '소리 켜기' : props.starting ? '준비 중…' : '통화 이어가기';
-  return <section className={`lounge-call-screen ${props.hostSpeaking ? 'host-speaking' : ''} ${props.userSpeaking ? 'user-speaking' : ''}`} aria-label={`${koreanWith(props.name)} 통화`}>
+  return <section className={`lounge-call-screen ${props.hostSpeaking ? 'host-speaking' : ''} ${props.userSpeaking ? 'user-speaking' : ''}`} aria-label={props.hostId ? `${koreanWith(props.name)} 통화` : props.name}>
     <div className="lounge-call-backdrop" aria-hidden="true"><span /></div>
     <header className="lounge-call-top">
       <span className="lounge-call-place">{props.preview ? '통화 미리보기' : props.place}</span>
@@ -81,7 +81,7 @@ export function LoungeCall(props: LoungeCallProps) {
     {props.usage && <p className="lounge-call-allowance">{loungeCallAllowanceText(props.usage, answered ? Math.min(60, Math.max(0, Math.floor((now - props.usage.at) / 1000))) : 0)}</p>}
     {props.notice}
     <div className="lounge-call-person">
-      <div className="lounge-call-portrait"><span className="lounge-call-ring" aria-hidden="true" /><span className="lounge-call-ring second" aria-hidden="true" /><LoungeHostPortrait hostId={props.hostId} /></div>
+      <div className="lounge-call-portrait"><span className="lounge-call-ring" aria-hidden="true" /><span className="lounge-call-ring second" aria-hidden="true" />{props.hostId ? <LoungeHostPortrait hostId={props.hostId} /> : <span className="lounge-host-photo" aria-hidden="true"><Phone size={42} /></span>}</div>
       <h1>{props.name}</h1>
       {props.job && <p className="lounge-call-job">{props.job}</p>}
       <p className="lounge-call-time">{startedAt.current !== null && !props.lobby ? clock(now - startedAt.current) : ' '}</p>

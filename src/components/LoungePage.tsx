@@ -55,8 +55,9 @@ import type { LoungeTravelTripId } from '../lib/loungeClassContent';
 import { isLoungeTrainer, loungeTrainingKindOf, type LoungeTrainingKind } from '../lib/loungeTraining';
 import { isLoungeTutor } from '../lib/loungeLesson';
 import { LoungeCallScheduleSheet } from './LoungeCallScheduleSheet';
-import { incomingCallEnded } from '../lib/appIncomingCall';
-import { answerLoungeCall, endLoungeCall, getLoungeCalls } from '../lib/loungeApi';
+import { incomingCallEnded, incomingLoungeRing } from '../lib/appIncomingCall';
+import { answerLoungeCall, disconnectLoungeCall, endLoungeCall, getLoungeCalls, requestLoungeCallGreeting } from '../lib/loungeApi';
+import { loungeCallCasualGreetings, loungeCallGreetings, loungeCallGreetingUrl } from '../lib/loungeScheduledCall';
 import { LoungeAfterTalk, LoungeFriendsPage, LoungeProfileCard } from './LoungeSocial';
 import { useLoungeSocialStatus } from '../lib/useLoungeSocialStatus';
 import { LoungeCharacterPage } from './LoungeCharacterPage';
@@ -128,6 +129,8 @@ function LoungePortraitResizer({ room }: { room: { readonly current: HTMLElement
 export function LoungePage(props: Props) {
   const { roomId, characterId, spaceId, entry, editId } = useParams();
   const location = useLocation();
+  const incomingRing = incomingLoungeRing(roomId, location.search);
+  const callReceivedAt = (location.state as { callReceivedAt?: number } | null)?.callReceivedAt;
   const creating = location.pathname === '/lounge/create' || Boolean(editId);
   const introduction = roomId === 'about';
   const friendsPage = roomId === 'friends';
@@ -154,7 +157,7 @@ export function LoungePage(props: Props) {
     setLoggingOut(true); setAccountError('');
     try { await props.onLogout(); setShowProfile(false); } catch (error) { setAccountError(errorText(error)); } finally { setLoggingOut(false); }
   };
-  return <><div className={`lounge-page ${loungeNavyTheme ? 'lounge-navy' : ''} ${inRoom ? 'has-room' : introduction ? 'has-introduction' : guidePage ? 'has-guide' : ''} ${inRoom ? '' : 'has-tabs'} ${chatSidebar ? 'has-chat-sidebar' : ''} ${chatSidebar && chatSidebarHidden ? 'chat-sidebar-collapsed' : ''}`}><LoungeHeader {...props} inRoom={inRoom} introduction={introduction} pricing={pricingPage} guide={guidePage} onLogout={props.onLogout ? logout : undefined} loggingOut={loggingOut} unread={social.unread} />{chatSidebar && <LoungeChatSidebar user={props.user ?? null} collapsed={chatSidebarHidden} onToggle={() => setSidebarHidden(!chatSidebarHidden)} />}{accountError && <p className="lounge-account-error" role="alert">{accountError}</p>}{creating ? <LoungeCharacterCreator key={editId ?? 'new'} user={props.user} editId={editId} onLoginRequest={props.onLoginRequest} /> : characterId ? <LoungeCharacterPage key={characterId} id={characterId} user={props.user} /> : spaceId && entry ? <LoungeSpaceEntry key={location.key} spaceId={spaceId} entry={entry} user={props.user} onGuestRequest={props.onGuestRequest} onLoginRequest={props.onLoginRequest} /> : spaceId ? <LoungeSpacePage key={spaceId} spaceId={spaceId} user={props.user} onGuestRequest={props.onGuestRequest} /> : introduction ? <LoungeIntroduction /> : guidePage ? <LoungeGuide /> : pricingPage ? <LoungePricingPage user={props.user} onLoginRequest={props.onLoginRequest} /> : chatsPage ? <LoungeChatsPage user={props.user} onLoginRequest={props.onLoginRequest} /> : settingsPage ? <LoungeSettingsPage user={props.user} onProfileRequest={() => setShowProfile(true)} onLoginRequest={props.onLoginRequest} onSignupRequest={props.onSignupRequest} onLogout={props.onLogout ? logout : undefined} loggingOut={loggingOut} /> : friendsPage ? <LoungeFriendsPage user={props.user} onLoginRequest={props.onLoginRequest} onNotesRead={social.refresh} onProfileRequest={() => setShowProfile(true)} /> : roomId === 'preview' ? <LoungePreview /> : roomId ? <LoungeRoomPage key={roomId} roomId={roomId} {...props} /> : <LoungeHome user={props.user} onGuestRequest={props.onGuestRequest} />}{!inRoom && roomId !== 'preview' && <LoungeBusinessFooter />}{!inRoom && <LoungeTabBar unread={social.unread} />}</div>{afterTalk && !inRoom && props.user && !props.user.isAnonymous && <LoungeAfterTalk roomId={afterTalk} onDone={() => navigate(location.pathname, { replace: true, state: null })} />}<LoungeWaitWatcher user={props.user} />{showProfile && !inRoom && props.user && !props.user.isAnonymous && props.onUserUpdate && <ProfileModal key={props.user.id} user={props.user} onClose={() => setShowProfile(false)} onProfileUpdated={props.onUserUpdate} serviceName="사석" />}</>;
+  return <><div className={`lounge-page ${loungeNavyTheme ? 'lounge-navy' : ''} ${inRoom ? 'has-room' : introduction ? 'has-introduction' : guidePage ? 'has-guide' : ''} ${inRoom ? '' : 'has-tabs'} ${chatSidebar ? 'has-chat-sidebar' : ''} ${chatSidebar && chatSidebarHidden ? 'chat-sidebar-collapsed' : ''}`}><LoungeHeader {...props} inRoom={inRoom} introduction={introduction} pricing={pricingPage} guide={guidePage} onLogout={props.onLogout ? logout : undefined} loggingOut={loggingOut} unread={social.unread} />{chatSidebar && <LoungeChatSidebar user={props.user ?? null} collapsed={chatSidebarHidden} onToggle={() => setSidebarHidden(!chatSidebarHidden)} />}{accountError && <p className="lounge-account-error" role="alert">{accountError}</p>}{creating ? <LoungeCharacterCreator key={editId ?? 'new'} user={props.user} editId={editId} onLoginRequest={props.onLoginRequest} /> : characterId ? <LoungeCharacterPage key={characterId} id={characterId} user={props.user} /> : spaceId && entry ? <LoungeSpaceEntry key={location.key} spaceId={spaceId} entry={entry} user={props.user} onGuestRequest={props.onGuestRequest} onLoginRequest={props.onLoginRequest} /> : spaceId ? <LoungeSpacePage key={spaceId} spaceId={spaceId} user={props.user} onGuestRequest={props.onGuestRequest} /> : introduction ? <LoungeIntroduction /> : guidePage ? <LoungeGuide /> : pricingPage ? <LoungePricingPage user={props.user} onLoginRequest={props.onLoginRequest} /> : chatsPage ? <LoungeChatsPage user={props.user} onLoginRequest={props.onLoginRequest} /> : settingsPage ? <LoungeSettingsPage user={props.user} onProfileRequest={() => setShowProfile(true)} onLoginRequest={props.onLoginRequest} onSignupRequest={props.onSignupRequest} onLogout={props.onLogout ? logout : undefined} loggingOut={loggingOut} /> : friendsPage ? <LoungeFriendsPage user={props.user} onLoginRequest={props.onLoginRequest} onNotesRead={social.refresh} onProfileRequest={() => setShowProfile(true)} /> : roomId === 'preview' ? <LoungePreview /> : roomId ? <LoungeRoomPage key={incomingRing ?? roomId} roomId={roomId} incomingRing={incomingRing} callReceivedAt={callReceivedAt} {...props} /> : <LoungeHome user={props.user} onGuestRequest={props.onGuestRequest} />}{!inRoom && roomId !== 'preview' && <LoungeBusinessFooter />}{!inRoom && <LoungeTabBar unread={social.unread} />}</div>{afterTalk && !inRoom && props.user && !props.user.isAnonymous && <LoungeAfterTalk roomId={afterTalk} onDone={() => navigate(location.pathname, { replace: true, state: null })} />}<LoungeWaitWatcher user={props.user} />{showProfile && !inRoom && props.user && !props.user.isAnonymous && props.onUserUpdate && <ProfileModal key={props.user.id} user={props.user} onClose={() => setShowProfile(false)} onProfileUpdated={props.onUserUpdate} serviceName="사석" />}</>;
 }
 
 // The preview shows the picker with an example month: ElevenLabs partly used, Typecast not open yet.
@@ -503,10 +506,10 @@ function RoomView(props: RoomViewProps) {
       {props.preview && <div className="lounge-preview-notice"><Sparkles size={17} /><span>실제 AI 연결 없이 통화 화면을 둘러보는 미리보기예요.</span><Link to="/">실제 방 만들기 <ArrowRight size={14} /></Link></div>}
       <LoungeCall hostId={props.hostId} name={hostCharacter?.name ?? host.name} job={hostCharacter?.job} place={props.scenario?.title ?? props.place ?? theme.name} remaining={props.remaining}
         preview={props.preview} usage={props.callUsage} ringing={props.ringing} lobby={props.status === 'lobby'} connecting={props.connecting} connected={props.connected} audioReady={props.audioReady} starting={props.starting} needsConnection={needsConnection}
-        micOn={props.micOn} micDisabled={restricted || Boolean(props.preview) || !props.connected || !props.audioReady} hostSpeaking={hostSpeaking} userSpeaking={liveSpeakers.some(member => member.id === props.currentUserId)}
-        pending={props.pending} replyDelayed={replyDelayed} topicDisabled={helpDisabled} chatDisabled={props.voiceBusy} chatBusy={props.voiceBusy}
+        hostSpeaking={hostSpeaking} userSpeaking={liveSpeakers.some(member => member.id === props.currentUserId)}
+        pending={props.pending} replyDelayed={replyDelayed}
         options={props.onModelChange || props.onSpeechEngineChange ? options : undefined} notice={safetyNotice || undefined} error={props.error || sendError || undefined}
-        onConnect={props.onConnect} onMic={props.onMic} onTopic={() => props.onAsk('topic')} onChat={props.onVoiceToggle} onHangUp={props.onVoiceToggle ?? props.onLeave} />
+        onConnect={props.onConnect} onHangUp={props.onVoiceToggle ?? props.onLeave} />
     </main>;
   }
   const chatSettingsMenu = props.settingsItems ? <LoungeChatSettings items={[{ key: 'journal', icon: <MessageCircle size={16} />, label: '대화 기록', onSelect: () => { journalToggle.current = document.querySelector<HTMLButtonElement>('.lounge-chat-settings-toggle'); setJournalOpen(true); } }, ...props.settingsItems, ...(solo && !props.preview && props.currentUserId && latestHost ? [{ key: 'report', icon: <Flag size={16} />, label: '답변 신고', hint: '마지막 답변이 문제라면 알려 주세요', onSelect: () => setReporting({ id: latestHost.id, text: latestHost.text }) }] : [])]}>{props.settingsChoices}</LoungeChatSettings> : null;
@@ -743,9 +746,39 @@ function LoungePreview() {
 const effectiveRoom = (room: LoungeRoom, members: LoungeMember[], now: number): LoungeRoom =>
   room.space_id ? { ...room, capacity: loungeIsSolo(room, members, now) ? 1 : room.capacity } : room;
 
-function LoungeRoomPage({ roomId, user, onGuestRequest, onLoginRequest }: Props & { roomId: string }) {
+function LoungeRoomPage({ roomId, incomingRing, callReceivedAt, user, onGuestRequest, onLoginRequest }: Props & { roomId: string; incomingRing?: string; callReceivedAt?: number }) {
   const navigate = useNavigate();
   const [room, setRoom] = useState<LoungeRoom | null>(null);
+  const [answerAttempt] = useState(() => incomingRing ? crypto.randomUUID() : '');
+  const [callReceived] = useState(() => callReceivedAt ?? Date.now());
+  const [incomingAccepted, setIncomingAccepted] = useState(false);
+  const [incomingFailure, setIncomingFailure] = useState('');
+  const [greetingPending, setGreetingPending] = useState(Boolean(incomingRing));
+  const [greetingSpeaking, setGreetingSpeaking] = useState(false);
+  const incomingMessageStart = useRef(0);
+  const callTicked = useRef(false);
+  const endingIncoming = useRef(false);
+  // The picked-up call's acceptance while it is on its way (connect_lounge_call), so hanging up can wait for it.
+  const incomingAnswer = useRef<Promise<unknown> | null>(null);
+  const leaveIncomingCall = () => {
+    if (endingIncoming.current) return;
+    endingIncoming.current = true;
+    incomingCallEnded();
+    audio.disconnect();
+    const ticked = callTicked.current;
+    callTicked.current = false;
+    // The time is counted while the voice is still on, then the call is ended, and only then does the chat open: the chat
+    // read the room with the voice still on and connected the call again. A slow network waits 4 seconds at most; the
+    // page's cleanup ends the call after that.
+    const end = (async () => {
+      if (ticked) await tickLoungeCall(roomId).catch(() => {});
+      if (incomingRing && incomingAnswer.current && await incomingAnswer.current.catch(() => null)) {
+        await disconnectLoungeCall(incomingRing, roomId, answerAttempt).catch(() => {});
+      }
+    })();
+    void Promise.race([end, new Promise(resolve => window.setTimeout(resolve, 4_000))])
+      .finally(() => { if (mounted.current) navigate(`/lounge/${roomId}`, { replace: true }); });
+  };
   // The background the member chose (rooms.background). The browser keeps a copy, so the choice holds on a database
   // that does not have the column yet.
   const backgroundKey = `lounge.background.${roomId}`;
@@ -809,7 +842,11 @@ function LoungeRoomPage({ roomId, user, onGuestRequest, onLoginRequest }: Props 
   // The ringback heard while the call is put through, until the character picks up (see startCallRingback).
   const ringback = useRef<(() => void) | null>(null);
   // True from the call button until the character picks up: the call screen says it is calling and shows no mute state.
-  const [ringing, setRinging] = useState(false);
+  const [ringing, setRinging] = useState(Boolean(incomingRing));
+  const incomingFirstAudio = useCallback((prepared: boolean) => {
+    setRinging(false);
+    console.info(`[Lounge latency] ${JSON.stringify({ incomingCallFirstAudioMs: Date.now() - callReceived, prepared })}`);
+  }, [callReceived]);
   const stopRingback = useCallback(() => { const stop = ringback.current; ringback.current = null; stop?.(); }, []);
   useEffect(() => stopRingback, [stopRingback]);
   // A story opens with its prologue full screen, and the character speaks only once the member starts it (LoungeStoryIntro).
@@ -863,16 +900,16 @@ function LoungeRoomPage({ roomId, user, onGuestRequest, onLoginRequest }: Props 
   const personaStory = room && personas && !isLoungeConsultRoom(room.scenario?.id, room.host_persona) ? loungeRoomPersonaStory(room.member_persona, personas, room.host_persona) : undefined;
   const roomScenario = personaStory && room && personas ? loungePersonaStoryScenario(personaStory, loungeRoomPersonaRow(room.member_persona, personas)) : room?.scenario ?? null;
   // Only a story that has not begun: once the character has spoken, the prologue stays as the box at the top of the chat.
-  const storyIntro = Boolean(room && roomScenario && !personasPending && isHost && room.capacity === 1 && !storyStarted && !messages.some(message => message.kind === 'host' || message.kind === 'human'));
+  const storyIntro = Boolean(!incomingRing && room && roomScenario && !personasPending && isHost && room.capacity === 1 && !storyStarted && !messages.some(message => message.kind === 'host' || message.kind === 'human'));
   // A story in episodes: once an episode is done the next one opens full screen, and its first scene is told when the member starts it.
   const storyEpisodes = loungeStoryEpisodesOn ? roomScenario?.episodes ?? [] : [];
   const storyState = storyEpisodes.length ? normalizeLoungeStoryState(room?.story_state, storyEpisodes) : null;
   const [episodeShown, setEpisodeShown] = useState(() => { try { return Number(sessionStorage.getItem(`lounge.episodeShown.${roomId}`)) || 0; } catch { return 0; } });
-  const episodeIntro = Boolean(storyState && isHost && room?.capacity === 1 && storyState.episode > 0 && !storyState.opened && episodeShown < storyState.episode);
+  const episodeIntro = Boolean(!incomingRing && storyState && isHost && room?.capacity === 1 && storyState.episode > 0 && !storyState.opened && episodeShown < storyState.episode);
   storyIntroOpen.current = storyIntro || episodeIntro;
   // A story card's prologue ends on the character's own line, so the member starts the conversation. The member's own narrative
   // (a persona story) and a consultation have no such line: the character still opens those.
-  memberSpeaksFirst.current = Boolean(room && room.scenario && !personaStory && !isLoungeConsultRoom(room.scenario.id, room.host_persona));
+  memberSpeaksFirst.current = Boolean(incomingRing || (room && room.scenario && !personaStory && !isLoungeConsultRoom(room.scenario.id, room.host_persona)));
   // A story's background follows its episode (2026-10-30): when the background was not chosen for this episode (none
   // yet, one chosen in an earlier episode, or a new episode whose first scene is not told yet), the server picks a place
   // or a shared scene that fits, or makes one and shares it. Until it answers the room shows what it had. Once a room and
@@ -927,19 +964,6 @@ function LoungeRoomPage({ roomId, user, onGuestRequest, onLoginRequest }: Props 
     void getLoungeCalls(callCharacter).then(result => { if (!cancelled) setCallsAllowed(result.allowed); }).catch(() => {});
     return () => { cancelled = true; };
   }, [callCharacter]);
-  // The member picked up a scheduled call (?ring=…): once the room has opened as a chat, the call is put through.
-  const [searchParams, setSearchParams] = useSearchParams();
-  const ringParam = searchParams.get('ring');
-  const ringTaken = useRef('');
-  useEffect(() => {
-    if (!ringParam || ringTaken.current === ringParam || !room || room.id !== roomId || !members.length || room.status !== 'active' || !isLoungeChatRoom(room)) return;
-    ringTaken.current = ringParam;
-    setSearchParams(previous => { previous.delete('ring'); return previous; }, { replace: true });
-    void answerLoungeCall(ringParam).then(answered => { if (answered) void toggleVoice(true); else incomingCallEnded(); })
-      .catch(err => { incomingCallEnded(); setError(errorText(err)); });
-  // toggleVoice reads the room of this render; the ring is taken once.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ringParam, room, members.length]);
   // A member's character is read and registered before the room is drawn with it.
   const customCharacter = useLoungeCustomCharacter(room?.host_persona);
   // Photos are kept per member, so they come in the member's own chat and not for a guest.
@@ -1170,6 +1194,7 @@ function LoungeRoomPage({ roomId, user, onGuestRequest, onLoginRequest }: Props 
   useEffect(() => {
     if (!userId || !userNickname) return;
     let cancelled = false, refreshing = false, joined = false, lastMessageId = 0, ticks = 0;
+    let answering: ReturnType<typeof answerLoungeCall> | undefined;
     const refresh = async () => {
       if (refreshing) return; refreshing = true;
       try {
@@ -1184,9 +1209,30 @@ function LoungeRoomPage({ roomId, user, onGuestRequest, onLoginRequest }: Props 
       }
       finally { refreshing = false; }
     };
-    // One's own one-to-one conversation is opened again first (it may have been left or run out of time); a long one may
-    // go on in a new room. Any other room refuses, and is joined as before.
-    void resumeLoungeChat(roomId).catch(() => roomId).then(opened => {
+    const accept = () => {
+      if (!incomingRing) return;
+      const answer = () => answerLoungeCall(incomingRing, roomId, answerAttempt, userNickname);
+      answering = answer().catch(err => {
+        if (!cancelled && err instanceof LoungeApiError && err.code === 'lounge_network_error') return answer();
+        throw err;
+      });
+      incomingAnswer.current = answering;
+      void answering.then(result => {
+        if (cancelled || endingIncoming.current) return;
+        if (!result) throw new Error('이미 받았거나 종료된 전화예요.');
+        joined = true;
+        incomingMessageStart.current = result.latestMessage;
+        newCall.current = !result.greeted;
+        setRoom(result.room);
+        setIncomingAccepted(true);
+        if (result.greeted) { setRinging(false); setGreetingPending(false); }
+        // The accepted room is ready to connect. Members and chat history load alongside the call.
+        void refresh();
+      }).catch(err => { if (!cancelled) { setIncomingFailure(errorText(err)); incomingCallEnded(); } });
+    };
+    // The first StrictMode effect exits before it can accept a call.
+    const acceptTimer = incomingRing ? window.setTimeout(accept, 0) : undefined;
+    if (!incomingRing) void resumeLoungeChat(roomId).catch(() => roomId).then(opened => {
       if (cancelled) return;
       if (opened && opened !== roomId) { navigate(`/lounge/${opened}`, { replace: true }); return; }
       return joinLounge(roomId, userNickname).then(() => { if (!cancelled) { joined = true; void refresh(); } });
@@ -1202,8 +1248,68 @@ function LoungeRoomPage({ roomId, user, onGuestRequest, onLoginRequest }: Props 
       catch (err) { if (!cancelled) reportRoomError(err); }
     };
     const interval = setInterval(() => void poll(), 1000);
-    return () => { cancelled = true; clearInterval(interval); };
-  }, [roomId, userId, userNickname, retry, applySession, reportRoomError, clearRoomNetworkError, navigate]);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(acceptTimer);
+      clearInterval(interval);
+      if (incomingRing && answering) void answering.catch(() => null).then(async () => {
+        if (callTicked.current) await tickLoungeCall(roomId).catch(() => {});
+        await disconnectLoungeCall(incomingRing, roomId, answerAttempt);
+      }).catch(() => {});
+    };
+  }, [roomId, userId, userNickname, retry, applySession, reportRoomError, clearRoomNetworkError, navigate, incomingRing, answerAttempt]);
+
+  const greetingHost = room?.voice_on ? room.host_persona : undefined;
+  useEffect(() => {
+    if (!incomingRing || !incomingAccepted || !greetingPending || !greetingHost || incomingFailure) return;
+    const liveOpening = () => { callPlaced.current = true; setGreetingPending(false); };
+    if (!Object.hasOwn(loungeCallGreetings, greetingHost)) { liveOpening(); return; }
+
+    const controller = new AbortController();
+    const { signal } = controller;
+    // Both openings load while the server decides whether this member hears the character's 반말 one.
+    const clip = (casual: boolean) => {
+      const audio = new Audio(loungeCallGreetingUrl(greetingHost, casual));
+      audio.preload = 'auto';
+      audio.volume = Math.min(1, getLoungeHostLoudness(greetingHost, 'eleven-v4-turbo'));
+      return audio;
+    };
+    const clips = { polite: clip(false), casual: Object.hasOwn(loungeCallCasualGreetings, greetingHost) ? clip(true) : undefined };
+    const finish = () => { setGreetingSpeaking(false); setGreetingPending(false); };
+    for (const audio of [clips.polite, clips.casual]) if (audio) audio.onended = finish;
+    const requestGreeting = () => requestLoungeCallGreeting(incomingRing, roomId, answerAttempt, greetingHost, signal);
+    void (async () => {
+      let ready = false;
+      try {
+        const result = await requestGreeting().catch(err => {
+          if (!signal.aborted && err instanceof LoungeApiError && err.code === 'lounge_network_error') return requestGreeting();
+          throw err;
+        });
+        if (signal.aborted || endingIncoming.current) return;
+        ready = result.ready;
+        if (!ready) { liveOpening(); return; }
+        await (result.casual && clips.casual ? clips.casual : clips.polite).play();
+        if (!signal.aborted && !endingIncoming.current) { setGreetingSpeaking(true); incomingFirstAudio(true); }
+      } catch (err) {
+        if (signal.aborted || endingIncoming.current) return;
+        if (err instanceof LoungeApiError && err.code === 'lounge_speech_allowance') {
+          setIncomingFailure(errorText(err));
+          void disconnectLoungeCall(incomingRing, roomId, answerAttempt).catch(() => {});
+          return;
+        }
+        if (!ready && err instanceof LoungeApiError && ['lounge_schema_not_ready', 'lounge_http_404', 'lounge_http_400'].includes(err.code ?? '')) {
+          liveOpening(); return;
+        }
+        console.warn('[Lounge call] greeting failed', { prepared: ready, code: err instanceof LoungeApiError ? err.code : undefined });
+        setRinging(false);
+        finish();
+      }
+    })();
+    return () => {
+      controller.abort();
+      for (const audio of [clips.polite, clips.casual]) if (audio) { audio.onended = null; audio.pause(); audio.removeAttribute('src'); audio.load(); }
+    };
+  }, [answerAttempt, greetingHost, greetingPending, incomingAccepted, incomingFailure, incomingFirstAudio, incomingRing, roomId]);
   useEffect(() => {
     if (!room?.status || room.status === 'ended' || !userId) return;
     let cancelled = false, running = false;
@@ -1296,7 +1402,7 @@ function LoungeRoomPage({ roomId, user, onGuestRequest, onLoginRequest }: Props 
   const roomNotice = !soloRoom ? error || transcriptError || interactionError || audio.error
     : error || transcriptError || (/다른 창이나 기기|마이크|소리 켜기/.test(audio.error) ? audio.error : '');
   const disconnectAudio = audio.disconnect;
-  useEffect(() => { if (ended || chat) disconnectAudio(); }, [ended, chat, disconnectAudio]);
+  useEffect(() => { if (ended || chat || incomingFailure) disconnectAudio(); }, [ended, chat, disconnectAudio, incomingFailure]);
   useEffect(() => { if (ended || (!chat && !audio.connected)) hostRequest.current?.abort(); }, [ended, chat, audio.connected]);
   const [modelBusy, setModelBusy] = useState(false);
   const changeModel = async (model: string) => {
@@ -1305,8 +1411,7 @@ function LoungeRoomPage({ roomId, user, onGuestRequest, onLoginRequest }: Props 
     catch (err) { if (mounted.current) setError(errorText(err)); }
     finally { if (mounted.current) setModelBusy(false); }
   };
-  // incoming: the character called and the member has just picked up (a scheduled call), so nothing rings here.
-  const toggleVoice = async (incoming = false) => {
+  const toggleVoice = async () => {
     if (!room || voiceBusy) return;
     const on = isLoungeChatRoom(room);
     setVoiceBusy(true); setError('');
@@ -1314,11 +1419,11 @@ function LoungeRoomPage({ roomId, user, onGuestRequest, onLoginRequest }: Props 
       // The ringback starts here, in the tap itself, before any network call: a page may make sound inside a tap, and the
       // tone was starting only after the server had answered.
       stopRingback();
-      if (on && !incoming) { setRinging(true); ringback.current = startCallRingback(() => setRinging(false)); }
+      if (on) { setRinging(true); ringback.current = startCallRingback(() => setRinging(false)); }
       // Ending a call: the time since the last tick is counted before the voice is turned off (after it, the server no longer counts).
       if (!on) await tickLoungeCall(roomId).catch(() => {});
       // A call of the member's own, or the end of one (after its time is counted): the character no longer counts as the one who called.
-      if (!incoming) await endLoungeCall(roomId).catch(() => {});
+      await endLoungeCall(roomId).catch(() => {});
       await setLoungeVoice(roomId, on);
       callPlaced.current = on; newCall.current = on;
       // Turning the voice on connects and prepares the microphone again, as on entering a voice room.
@@ -1400,18 +1505,18 @@ function LoungeRoomPage({ roomId, user, onGuestRequest, onLoginRequest }: Props 
 
   // Defer initiation so StrictMode's first effect cleanup never starts a connection.
   useEffect(() => {
-    if (!user || !room || ended || autoConnectAttempted.current || isLoungeChatRoom(room)) return;
+    if (!user || !room || ended || incomingFailure || autoConnectAttempted.current || isLoungeChatRoom(room)) return;
     const timer = setTimeout(() => { autoConnectAttempted.current = true; void connectAudio(); }, 0);
     return () => clearTimeout(timer);
-  }, [user, room, ended, connectAudio]);
+  }, [user, room, ended, connectAudio, incomingFailure]);
   useEffect(() => {
-    if (!audio.connected || ended || autoMicAttempted.current) return;
+    if (!audio.connected || ended || greetingPending || incomingFailure || autoMicAttempted.current) return;
     const timer = setTimeout(() => {
       autoMicAttempted.current = true;
       void prepareMicrophone().finally(() => { if (mounted.current) setMicPrepared(true); });
     }, 0);
     return () => clearTimeout(timer);
-  }, [audio.connected, prepareMicrophone, ended]);
+  }, [audio.connected, prepareMicrophone, ended, greetingPending, incomingFailure]);
   useEffect(() => {
     // A chat starts at once; a voice talk once the sound and the microphone are ready.
     if (!room || room.capacity !== 1 || room.status !== 'lobby' || !isHost || (!chat && (!audio.connected || !audio.audioReady || !micPrepared)) || autoStartAttempted.current || ended) return;
@@ -1509,7 +1614,11 @@ function LoungeRoomPage({ roomId, user, onGuestRequest, onLoginRequest }: Props 
         let timings: Record<string, number> = {};
         await current.current.audio.playHostStream(response.stream, () => {
           quietFailures.current = 0; setError('');
-          spoke = true; stopRingback(); if (callStart) callPlaced.current = false;
+          spoke = true; stopRingback();
+          if (callStart) {
+            callPlaced.current = false;
+            if (incomingRing) incomingFirstAudio(false);
+          }
           if (mounted.current) setPending(false);
           console.info(`[Lounge latency] ${JSON.stringify({ ...timings, firstAudioMs: Math.round(performance.now() - started) })}`);
         }, value => { timings = value; }, () => {
@@ -1528,6 +1637,11 @@ function LoungeRoomPage({ roomId, user, onGuestRequest, onLoginRequest }: Props 
       // conversation goes on as a chat, with the reason shown, instead of the AI being held back as after a failure.
       if (err instanceof LoungeApiError && ['lounge_speech_allowance', 'lounge_speech_not_configured'].includes(err.code ?? '')) {
         hostBlocked.current = false; nextHostAttempt.current = 0;
+        if (incomingRing) {
+          if (mounted.current) setIncomingFailure(errorText(err));
+          await disconnectLoungeCall(incomingRing, roomId, answerAttempt).catch(() => {});
+          return;
+        }
         if (current.current.room && !isLoungeChatRoom(current.current.room)) await setLoungeVoice(roomId, false).catch(() => {});
         if (mounted.current) { setError(errorText(err)); await refreshAfterMessage().catch(() => {}); }
         return;
@@ -1562,7 +1676,7 @@ function LoungeRoomPage({ roomId, user, onGuestRequest, onLoginRequest }: Props 
       if (mounted.current && !yielded) setError(errorText(err));
     }
     finally { release(); }
-  }, [roomId, refreshAfterMessage]);
+  }, [roomId, refreshAfterMessage, answerAttempt, incomingFirstAudio, incomingRing, stopRingback]);
   useEffect(() => { answerNow.current = () => hostTurn('followup'); answerChained.current = stream => hostTurn('followup', undefined, false, stream); }, [hostTurn]);
   // The member's own one-to-one chat: a message can be written again, read aloud or gone back to (LoungeMessageActions, 2026-11-20).
   const ownChat = Boolean(chat && user && !user.isAnonymous && viewRoom && viewRoom.capacity === 1 && !viewRoom.space_id && viewRoom.host_id === user.id);
@@ -1589,7 +1703,7 @@ function LoungeRoomPage({ roomId, user, onGuestRequest, onLoginRequest }: Props 
   useEffect(() => {
     const interval = setInterval(() => {
       // The prologue is still on screen: the story has not started yet.
-      if (storyIntroOpen.current) return;
+      if (storyIntroOpen.current || greetingPending || incomingFailure) return;
       const state = current.current;
       const speech = state.audio.getSpeechActivity();
       // A chat answers each message and greets once; there is no voice to wait for.
@@ -1614,16 +1728,17 @@ function LoungeRoomPage({ roomId, user, onGuestRequest, onLoginRequest }: Props 
       // A call just placed from the chat: the character answers the phone first. A conversation that has not begun opens
       // as before.
       // It stays asked for until the greeting is spoken (a failed first try is tried again), and is dropped once the member has spoken.
+      const conversation = incomingRing ? state.messages.filter(message => message.id > incomingMessageStart.current) : state.messages;
       if (callPlaced.current && state.room.capacity === 1) {
-        if (state.messages.at(-1)?.kind === 'human') callPlaced.current = false;
+        if (conversation.at(-1)?.kind === 'human') { callPlaced.current = false; if (incomingRing) setRinging(false); }
         else { void hostTurn('opening', undefined, true); return; }
       }
-      const reason = nextLoungeHostReason(state.room, state.messages, Date.now(), Math.max(lastActivity.current, speech.lastVoiceAt), lastAttempt.current, lastHostEnded.current, inputReadyAt.current, memberSpeaksFirst.current);
+      const reason = nextLoungeHostReason(state.room, conversation, Date.now(), Math.max(lastActivity.current, speech.lastVoiceAt), lastAttempt.current, lastHostEnded.current, inputReadyAt.current, memberSpeaksFirst.current);
       // A one-to-one voice room that opens by itself (no chat before it) is answered as a phone call too.
       if (reason) void hostTurn(reason, undefined, reason === 'opening' && state.room.capacity === 1 && !state.room.space_id);
     }, viewRoom?.capacity === 1 ? loungeSoloTiming.pollMs : room?.guided_session ? 500 : 3000);
     return () => clearInterval(interval);
-  }, [hostTurn, viewRoom?.capacity, room?.guided_session, micPrepared]);
+  }, [hostTurn, viewRoom?.capacity, room?.guided_session, micPrepared, greetingPending, incomingFailure, incomingRing]);
   const latestHostMessage = messages.filter(message => message.kind === 'host').at(-1)?.id;
   // In a group the AI rarely speaks; the panel also refreshes after your own words (reviewed and scored in the background).
   const ownMessages = messages.filter(message => message.user_id === user?.id).length;
@@ -1646,15 +1761,15 @@ function LoungeRoomPage({ roomId, user, onGuestRequest, onLoginRequest }: Props 
   // The call is timed by the server: a tick every 30 seconds while the member's voice call is connected (the first one
   // starts the clock). The server adds the time since the last tick, so the minutes shown are the minutes spent.
   // It starts when the character answers (the ringing is over), not when the line is connected.
-  const callTiming = speechPicker && !chat && audio.connected && !ringing && viewRoom?.status === 'active';
+  const callTiming = speechPicker && !chat && audio.connected && !ringing && !incomingFailure && viewRoom?.status === 'active';
   useEffect(() => {
     if (!callTiming) return;
     let first = newCall.current, stopped = false;
     newCall.current = false;
-    const tick = () => { void tickLoungeCall(roomId, first).then(result => { if (!stopped && mounted.current && result.call) setCallUsage({ ...result.call, at: Date.now() }); }).catch(() => { /* A missed tick is only a few seconds not counted. */ }); first = false; };
+    const tick = () => { callTicked.current = true; void tickLoungeCall(roomId, first).then(result => { if (!stopped && mounted.current && result.call) setCallUsage({ ...result.call, at: Date.now() }); }).catch(() => { /* A missed tick is only a few seconds not counted. */ }); first = false; };
     tick();
     const timer = window.setInterval(tick, 30_000);
-    return () => { stopped = true; window.clearInterval(timer); void tickLoungeCall(roomId).catch(() => {}); };
+    return () => { stopped = true; window.clearInterval(timer); if (!endingIncoming.current) void tickLoungeCall(roomId).catch(() => {}); };
   }, [roomId, callTiming]);
   const askModerator = async (kind: Exclude<LoungeHelpKind, 'direct'>) => {
     if (current.current.room?.capacity === 1) { await hostTurn('requested', kind); return; }
@@ -1676,6 +1791,10 @@ function LoungeRoomPage({ roomId, user, onGuestRequest, onLoginRequest }: Props 
     try { setError(''); await controlLounge(roomId, kind); if (kind === 'leave') { audio.disconnect(); navigate('/', user && !user.isAnonymous && room && room.capacity > 1 ? { state: { afterTalk: roomId } } : undefined); } else { const state = await loadLounge(roomId); setRoom(state.room); } }
     catch (err) { setError(errorText(err)); }
   };
+  if (incomingRing && (!incomingAccepted || !room || !user || chat || ended || incomingFailure)) {
+    const failure = incomingFailure || (!user || user.isAnonymous ? '로그인한 계정에서 전화를 받을 수 있어요.' : (chat && incomingAccepted) || ended ? '통화가 종료됐어요.' : error);
+    return <main className="lounge-room-main lounge-one-to-one lounge-call"><LoungeCall name="예약 전화" place="" remaining="" lobby connected={false} connecting={!failure} needsConnection error={failure} onHangUp={leaveIncomingCall} /></main>;
+  }
   if (!user) return <main className="lounge-join-gate"><span>☕</span><h1>친구들과 가볍게 이야기해요.</h1><p>이름을 준비하고 대화방에 들어갈게요.</p><button className="lounge-primary" type="button" onClick={() => { void onGuestRequest().catch(err => setError(errorText(err))); }}>게스트로 참여하기 <ArrowRight size={17} /></button><button className="lounge-preview-button" type="button" onClick={onLoginRequest}>로그인해서 참여하기</button>{error && <p className="lounge-error" role="alert">{error}</p>}</main>;
   if (!room) return <main className="lounge-join-gate"><Coffee size={42} /><h1>{error ? '대화방을 확인해 주세요' : '친구들의 자리를 준비해요…'}</h1>{error && <><p className="lounge-error" role="alert">{error}</p><button type="button" className="lounge-preview-button" onClick={() => { setError(''); setRetry(value => value + 1); }}><RefreshCw size={16} /> 다시 확인하기</button><Link to="/">라운지로 돌아가기</Link></>}</main>;
   if (isLoungeWithdrawnHost(room.host_persona)) return <main className="lounge-join-gate"><Coffee size={42} /><h1>지금은 만날 수 없는 캐릭터예요</h1><p>이 캐릭터와의 대화는 서비스에서 내려갔어요.</p><Link to="/">라운지로 돌아가기</Link></main>;
@@ -1759,5 +1878,5 @@ function LoungeRoomPage({ roomId, user, onGuestRequest, onLoginRequest }: Props 
   const settingsChoices = innerVoiceChoice || sceneAutoChoice ? <>{innerVoiceChoice}{sceneAutoChoice}</> : undefined;
   return <>{callsOpen && <LoungeCallScheduleSheet characterId={room.host_persona} name={characterName} onClose={() => setCallsOpen(false)} />}{photoPromptOpen && photoRoom && <LoungePhotoRequestSheet name={getLoungeCharacter(room.host_persona)?.name ?? getLoungeHost(room.host_persona).name} left={photoUsage ? Math.max(0, photoUsage.daily - photoUsage.used) : undefined} onClose={() => setPhotoPromptOpen(false)} onSubmit={text => { setPhotoPromptOpen(false); void requestPhoto('request', text || undefined); }} />}{galleryOpen && photoRoom && <LoungePhotoGallerySheet characterId={room.host_persona} name={getLoungeCharacter(room.host_persona)?.name ?? getLoungeHost(room.host_persona).name} onClose={() => setGalleryOpen(false)} onDeleted={id => setPhotos(list => list.filter(photo => photo.id !== id))} />}{memoryOpen && <LoungeMemorySheet roomId={roomId} characterId={room.host_persona} characterName={getLoungeCharacter(room.host_persona)?.name ?? getLoungeHost(room.host_persona).name} onClose={() => setMemoryOpen(false)} />}{episodeIntro && room.scenario && episode && <LoungeStoryIntro scenario={{ ...room.scenario, title: `${episode.number}화 · ${episode.title}`, prologue: episode.opening || episode.scene }} kicker={`${room.scenario.title} ${episode.number}화`} startLabel={`${episode.number}화 시작하기`} characterName={getLoungeCharacter(room.host_persona)?.name ?? getLoungeHost(room.host_persona).name} portrait={getLoungeHost(room.host_persona).portrait} image={episodeImage} accent={storyTheme.accent} memberName={members.find(member => member.user_id === user.id)?.nickname ?? user.nickname} onStart={startEpisode} />}
   {storyIntro && roomScenario && <LoungeStoryIntro scenario={roomScenario} characterName={getLoungeCharacter(room.host_persona)?.name ?? getLoungeHost(room.host_persona).name} portrait={getLoungeHost(room.host_persona).portrait} image={storyTheme.image} accent={storyTheme.accent} memberName={members.find(member => member.user_id === user.id)?.nickname ?? user.nickname} onStart={startStory} />}
-  <RoomView lessonTutor={isLoungeTutor(room.host_persona) ? getLoungeCharacter(room.host_persona)?.name ?? '튜터' : undefined} lessonRoomId={room.id} chatModels={isLoungeTutor(room.host_persona) ? loungeLessonChatModels : undefined} lessonState={isLoungeTutor(room.host_persona) || isLoungeTrainer(room.host_persona) || loungeClassKindOf(room.host_persona) ? room.story_state : undefined} trainingKind={loungeTrainingKindOf(room.host_persona)} classKind={loungeClassKindOf(room.host_persona)} classTrip={loungeClassTrip(room.host_persona)} messageActions={messageActions} callUsage={callUsage} ringing={ringing} settingsItems={settingsItems} settingsChoices={settingsChoices} innerVoice={innerVoice === 'on'} scenario={roomScenario} storyProgress={storyState && roomScenario ? <LoungeStoryProgress title={roomScenario.title} episodes={storyEpisodes} state={storyState} /> : undefined} storyChoice={storyState && isHost ? loungeStoryChoices(storyEpisodes, storyState) : undefined} consult={isHost && isLoungeConsultRoom(room.scenario?.id, room.host_persona) ? readLoungeConsultState(room.story_state) : null} chatModel={getLoungeChatModel(loungeRoomChatModelId(room.ai_model, isLoungeTutor(room.host_persona))).id} onModelChange={modelChoice ? model => void changeModel(model) : undefined} speechEngine={spokenEngine} speechUsage={speechUsage} modelBusy={modelBusy} photos={photoRoom ? photos : undefined} photoPending={photoPending} photosLeft={photoUsage ? photoUsage.enabled ? Math.max(0, photoUsage.daily - photoUsage.used) : 0 : null} onPhotoRequest={photoRoom ? () => setPhotoPromptOpen(true) : undefined} chat={chat} chatHostText={chatHostText} onVoiceToggle={room.capacity === 1 && !room.space_id && room.host_id === user.id && room.voice_on !== undefined ? () => void toggleVoice() : undefined} voiceBusy={voiceBusy} voiceLocked={soloVoiceOut} roomId={roomId} replySuggest={replySuggest} socialMember={!user.isAnonymous} place={room.space?.name} topicPicker={topicPicker} now={clock} guidedSession={room.guided_session} session={session} sessionNames={Object.fromEntries(members.map(member => [member.user_id, member.nickname]))} onSessionAction={sessionAction} study={room.topic_study} theme={loungeRoomSceneTheme({ ...room, background })} sceneImage={loungeClassBackground(loungeClassKindOf(room.host_persona), room.story_state) ?? (background?.image ? backgroundUrl : null)} sceneBlank={Boolean(background?.blank)} backgroundPicker={backgroundPicker} hostId={room.host_persona} liveHostText={audio.hostText} currentUserId={user.id} topic={room.topic} topicBrief={room.topic_brief} capacity={viewRoom!.capacity} messages={messages} onReleaseRestriction={async targetId => { await releaseLoungeRestriction(roomId, targetId); await refreshAfterMessage(); }} members={seats.map(seat => { const safety = members.find(member => member.user_id === seat.id); return { ...seat, warnings: safety?.moderation_warnings, restrictedUntil: safety?.speaking_restricted_until }; })} speakers={audio.speakers} aiSpeaking={audio.aiSpeaking} pending={pending} status={ended ? 'ended' : room.status} remaining={chat ? '채팅으로 대화 중' : betaCounting && betaSeconds !== null && !betaOut ? `오늘 ${Math.floor(betaSeconds / 60)}:${String(betaSeconds % 60).padStart(2, '0')} 남음` : room.space_id ? `${Math.max(1, present)}명 함께` : room.guided_session ? `약 30분 · ${Math.max(0, Math.floor((clock - Date.parse(room.started_at || new Date(clock).toISOString())) / 60000))}분 함께` : `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`} micOn={audio.micOn} connected={audio.connected} connecting={audio.connecting} audioReady={audio.audioReady} starting={starting || (audio.connected && audio.audioReady && !micPrepared)} isHost={isHost && !room.space_id} error={betaOut ? betaNotice : roomNotice || betaNotice} onConnect={() => { if (!audio.connected) void audio.connect(); else if (!audio.audioReady) audio.enableAudio(); else void action('start'); }} onMic={() => { if (audio.micOn) audio.stopMicrophone(); else void audio.startMicrophone(); }} onAsk={kind => void askModerator(kind)} helpRequested={Boolean(room.moderator_requested_at)} onStart={() => void action('start')} onLeave={() => { if (isHost && !room.space_id && !ended && room.capacity > 1 && !window.confirm('나가면 모두의 대화방이 종료돼요. 대화를 마칠까요?')) return; void action('leave'); }} inviteUrl={`${window.location.origin}/lounge/${roomId}`} relationship={relationship} relationshipChange={relationshipChange} /></>;
+  <RoomView lessonTutor={isLoungeTutor(room.host_persona) ? getLoungeCharacter(room.host_persona)?.name ?? '튜터' : undefined} lessonRoomId={room.id} chatModels={isLoungeTutor(room.host_persona) ? loungeLessonChatModels : undefined} lessonState={isLoungeTutor(room.host_persona) || isLoungeTrainer(room.host_persona) || loungeClassKindOf(room.host_persona) ? room.story_state : undefined} trainingKind={loungeTrainingKindOf(room.host_persona)} classKind={loungeClassKindOf(room.host_persona)} classTrip={loungeClassTrip(room.host_persona)} messageActions={messageActions} callUsage={callUsage} ringing={ringing} settingsItems={settingsItems} settingsChoices={settingsChoices} innerVoice={innerVoice === 'on'} scenario={roomScenario} storyProgress={storyState && roomScenario ? <LoungeStoryProgress title={roomScenario.title} episodes={storyEpisodes} state={storyState} /> : undefined} storyChoice={storyState && isHost ? loungeStoryChoices(storyEpisodes, storyState) : undefined} consult={isHost && isLoungeConsultRoom(room.scenario?.id, room.host_persona) ? readLoungeConsultState(room.story_state) : null} chatModel={getLoungeChatModel(loungeRoomChatModelId(room.ai_model, isLoungeTutor(room.host_persona))).id} onModelChange={modelChoice ? model => void changeModel(model) : undefined} speechEngine={spokenEngine} speechUsage={speechUsage} modelBusy={modelBusy} photos={photoRoom ? photos : undefined} photoPending={photoPending} photosLeft={photoUsage ? photoUsage.enabled ? Math.max(0, photoUsage.daily - photoUsage.used) : 0 : null} onPhotoRequest={photoRoom ? () => setPhotoPromptOpen(true) : undefined} chat={chat} chatHostText={chatHostText} onVoiceToggle={incomingRing ? leaveIncomingCall : room.capacity === 1 && !room.space_id && room.host_id === user.id && room.voice_on !== undefined ? () => void toggleVoice() : undefined} voiceBusy={voiceBusy} voiceLocked={soloVoiceOut} roomId={roomId} replySuggest={replySuggest} socialMember={!user.isAnonymous} place={room.space?.name} topicPicker={topicPicker} now={clock} guidedSession={room.guided_session} session={session} sessionNames={Object.fromEntries(members.map(member => [member.user_id, member.nickname]))} onSessionAction={sessionAction} study={room.topic_study} theme={loungeRoomSceneTheme({ ...room, background })} sceneImage={loungeClassBackground(loungeClassKindOf(room.host_persona), room.story_state) ?? (background?.image ? backgroundUrl : null)} sceneBlank={Boolean(background?.blank)} backgroundPicker={backgroundPicker} hostId={room.host_persona} liveHostText={audio.hostText} currentUserId={user.id} topic={room.topic} topicBrief={room.topic_brief} capacity={viewRoom!.capacity} messages={messages} onReleaseRestriction={async targetId => { await releaseLoungeRestriction(roomId, targetId); await refreshAfterMessage(); }} members={seats.map(seat => { const safety = members.find(member => member.user_id === seat.id); return { ...seat, warnings: safety?.moderation_warnings, restrictedUntil: safety?.speaking_restricted_until }; })} speakers={audio.speakers} aiSpeaking={audio.aiSpeaking || greetingSpeaking} pending={pending} status={ended ? 'ended' : room.status} remaining={chat ? '채팅으로 대화 중' : betaCounting && betaSeconds !== null && !betaOut ? `오늘 ${Math.floor(betaSeconds / 60)}:${String(betaSeconds % 60).padStart(2, '0')} 남음` : room.space_id ? `${Math.max(1, present)}명 함께` : room.guided_session ? `약 30분 · ${Math.max(0, Math.floor((clock - Date.parse(room.started_at || new Date(clock).toISOString())) / 60000))}분 함께` : `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`} micOn={audio.micOn} connected={audio.connected} connecting={audio.connecting} audioReady={audio.audioReady} starting={starting || (audio.connected && audio.audioReady && !micPrepared)} isHost={isHost && !room.space_id} error={betaOut ? betaNotice : roomNotice || betaNotice} onConnect={() => { if (!audio.connected) void audio.connect(); else if (!audio.audioReady) audio.enableAudio(); else void action('start'); }} onMic={() => { if (audio.micOn) audio.stopMicrophone(); else void audio.startMicrophone(); }} onAsk={kind => void askModerator(kind)} helpRequested={Boolean(room.moderator_requested_at)} onStart={() => void action('start')} onLeave={() => { if (isHost && !room.space_id && !ended && room.capacity > 1 && !window.confirm('나가면 모두의 대화방이 종료돼요. 대화를 마칠까요?')) return; void action('leave'); }} inviteUrl={`${window.location.origin}/lounge/${roomId}`} relationship={relationship} relationshipChange={relationshipChange} /></>;
 }
