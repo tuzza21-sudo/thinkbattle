@@ -422,7 +422,7 @@ export const answerLoungeCall = (ring: string, roomId: string, attempt: string, 
 export const disconnectLoungeCall = (ring: string, roomId: string, attempt: string) =>
   loungeRpc<void>('disconnect_lounge_call', { p_ring: ring, p_room: roomId, p_attempt: attempt });
 export const requestLoungeCallGreeting = (ring: string, roomId: string, attempt: string, character: string, signal: AbortSignal) =>
-  apiRequest({ action: 'call-greeting', ring, roomId, attempt, character }, signal) as Promise<{ ready: boolean }>;
+  apiRequest({ action: 'call-greeting', ring, roomId, attempt, character }, signal) as Promise<{ ready: boolean; casual?: boolean }>;
 export const endLoungeCall = (roomId: string) => loungeRpc<void>('end_lounge_call', { p_room: roomId });
 /** Puts text into the conversation as the member's own turn, like a spoken one. */
 export const postLoungeText = (roomId: string, text: string) => loungeRpc<void>('post_voice_lounge_message', { p_room: roomId, p_text: text.trim().slice(0, 1200) });

@@ -25,3 +25,5 @@
 - 플레이 스토어에 올릴 때 `USE_FULL_SCREEN_INTENT` 선언이 필요하다. 통화·알람 앱으로 인정되지 않으면 이용자가 직접 켜야 한다.
 - 확인: `select status, count(*) from lounge_call_rings group by 1`, `select * from cron.job_run_details order by start_time desc limit 5`.
 - 앱 수신 이벤트부터 첫 음성이 재생되기까지 걸린 시간은 브라우저 로그의 `incomingCallFirstAudioMs`로 확인한다.
+- 준비된 인사는 존댓말·반말 두 가지다(`loungeCallCasualGreetings`, 백도하는 처음부터 반말이라 하나). 서버가 답장과 같은 규칙으로 고른다: 이 방에서 합의한 말투(존댓말/반말)가 먼저, 없으면 관계 단계의 기본 말투(`casualFromStage`). 말투를 읽지 못하면 준비된 인사 대신 실시간 인사로 연결한다.
+- 인사 녹음: `node --env-file=.env.local scripts/generate-lounge-call-greetings.mjs [jaeseok | jaeseok:casual | jaeseok:polite …]`. 문구를 바꿔 다시 녹음하면 경로의 `v1`을 올린다.

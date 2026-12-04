@@ -57,7 +57,7 @@ import { isLoungeTutor } from '../lib/loungeLesson';
 import { LoungeCallScheduleSheet } from './LoungeCallScheduleSheet';
 import { incomingCallEnded, incomingLoungeRing } from '../lib/appIncomingCall';
 import { answerLoungeCall, disconnectLoungeCall, endLoungeCall, getLoungeCalls, requestLoungeCallGreeting } from '../lib/loungeApi';
-import { loungeCallGreetings, loungeCallGreetingUrl } from '../lib/loungeScheduledCall';
+import { loungeCallCasualGreetings, loungeCallGreetings, loungeCallGreetingUrl } from '../lib/loungeScheduledCall';
 import { LoungeAfterTalk, LoungeFriendsPage, LoungeProfileCard } from './LoungeSocial';
 import { useLoungeSocialStatus } from '../lib/useLoungeSocialStatus';
 import { LoungeCharacterPage } from './LoungeCharacterPage';
@@ -758,15 +758,26 @@ function LoungeRoomPage({ roomId, incomingRing, callReceivedAt, user, onGuestReq
   const incomingMessageStart = useRef(0);
   const callTicked = useRef(false);
   const endingIncoming = useRef(false);
+  // The picked-up call's acceptance while it is on its way (connect_lounge_call), so hanging up can wait for it.
+  const incomingAnswer = useRef<Promise<unknown> | null>(null);
   const leaveIncomingCall = () => {
     if (endingIncoming.current) return;
     endingIncoming.current = true;
     incomingCallEnded();
-    const goToChat = () => navigate(`/lounge/${roomId}`, { replace: true });
-    if (!callTicked.current) { goToChat(); return; }
-    callTicked.current = false;
     audio.disconnect();
-    void tickLoungeCall(roomId).catch(() => {}).finally(() => { if (mounted.current) goToChat(); });
+    const ticked = callTicked.current;
+    callTicked.current = false;
+    // The time is counted while the voice is still on, then the call is ended, and only then does the chat open: the chat
+    // read the room with the voice still on and connected the call again. A slow network waits 4 seconds at most; the
+    // page's cleanup ends the call after that.
+    const end = (async () => {
+      if (ticked) await tickLoungeCall(roomId).catch(() => {});
+      if (incomingRing && incomingAnswer.current && await incomingAnswer.current.catch(() => null)) {
+        await disconnectLoungeCall(incomingRing, roomId, answerAttempt).catch(() => {});
+      }
+    })();
+    void Promise.race([end, new Promise(resolve => window.setTimeout(resolve, 4_000))])
+      .finally(() => { if (mounted.current) navigate(`/lounge/${roomId}`, { replace: true }); });
   };
   // The background the member chose (rooms.background). The browser keeps a copy, so the choice holds on a database
   // that does not have the column yet.
@@ -1205,6 +1216,7 @@ function LoungeRoomPage({ roomId, incomingRing, callReceivedAt, user, onGuestReq
         if (!cancelled && err instanceof LoungeApiError && err.code === 'lounge_network_error') return answer();
         throw err;
       });
+      incomingAnswer.current = answering;
       void answering.then(result => {
         if (cancelled || endingIncoming.current) return;
         if (!result) throw new Error('이미 받았거나 종료된 전화예요.');
@@ -1255,11 +1267,16 @@ function LoungeRoomPage({ roomId, incomingRing, callReceivedAt, user, onGuestReq
 
     const controller = new AbortController();
     const { signal } = controller;
-    const clip = new Audio(loungeCallGreetingUrl(greetingHost));
-    clip.preload = 'auto';
-    clip.volume = Math.min(1, getLoungeHostLoudness(greetingHost, 'eleven-v4-turbo'));
+    // Both openings load while the server decides whether this member hears the character's 반말 one.
+    const clip = (casual: boolean) => {
+      const audio = new Audio(loungeCallGreetingUrl(greetingHost, casual));
+      audio.preload = 'auto';
+      audio.volume = Math.min(1, getLoungeHostLoudness(greetingHost, 'eleven-v4-turbo'));
+      return audio;
+    };
+    const clips = { polite: clip(false), casual: Object.hasOwn(loungeCallCasualGreetings, greetingHost) ? clip(true) : undefined };
     const finish = () => { setGreetingSpeaking(false); setGreetingPending(false); };
-    clip.onended = finish;
+    for (const audio of [clips.polite, clips.casual]) if (audio) audio.onended = finish;
     const requestGreeting = () => requestLoungeCallGreeting(incomingRing, roomId, answerAttempt, greetingHost, signal);
     void (async () => {
       let ready = false;
@@ -1271,7 +1288,7 @@ function LoungeRoomPage({ roomId, incomingRing, callReceivedAt, user, onGuestReq
         if (signal.aborted || endingIncoming.current) return;
         ready = result.ready;
         if (!ready) { liveOpening(); return; }
-        await clip.play();
+        await (result.casual && clips.casual ? clips.casual : clips.polite).play();
         if (!signal.aborted && !endingIncoming.current) { setGreetingSpeaking(true); incomingFirstAudio(true); }
       } catch (err) {
         if (signal.aborted || endingIncoming.current) return;
@@ -1288,7 +1305,10 @@ function LoungeRoomPage({ roomId, incomingRing, callReceivedAt, user, onGuestReq
         finish();
       }
     })();
-    return () => { controller.abort(); clip.onended = null; clip.pause(); clip.removeAttribute('src'); clip.load(); };
+    return () => {
+      controller.abort();
+      for (const audio of [clips.polite, clips.casual]) if (audio) { audio.onended = null; audio.pause(); audio.removeAttribute('src'); audio.load(); }
+    };
   }, [answerAttempt, greetingHost, greetingPending, incomingAccepted, incomingFailure, incomingFirstAudio, incomingRing, roomId]);
   useEffect(() => {
     if (!room?.status || room.status === 'ended' || !userId) return;

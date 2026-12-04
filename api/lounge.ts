@@ -1,4 +1,4 @@
-import { loungeAnsweredCallWindowMs, loungeCallGreetings, loungeCallId, loungeScheduledCallRule } from '../src/lib/loungeScheduledCall';
+import { loungeAnsweredCallWindowMs, loungeCallCasualGreetings, loungeCallGreeting, loungeCallId, loungeScheduledCallRule } from '../src/lib/loungeScheduledCall';
 import { drainLoungeTurns, type LoungePendingTurn, type LoungeTurnPayload, type LoungeTurnStore } from '../src/lib/loungeTurnPersistence';
 import { loungeMemberPersonaRule, loungePersonaStoryRule, loungePersonaStoryScenario, loungePersonaStoryScenarioId, loungeRoomPersona, loungeRoomPersonaStory, type LoungeMemberPersonaRow } from '../src/lib/loungePersonas';
 import { getLoungeCharacter, loungeAdultDepth, loungeAdultSceneSpeech, loungeAdultVoiceNote, loungeCharacterRules, loungeDefaultAdultMode, loungeBiblePrompt, loungeCompanionPersonaPrompt, loungeCompanionVoiceExamples, loungeOneToOneCharacterRules, loungePersonaPrompt } from '../src/lib/loungeCharacters';
@@ -29,7 +29,7 @@ import { fetchLoungeFilmMaterials, isLoungeFilmTopic, limitedLoungeFilmStudy, lo
 import { loungeTopicSuggestionInstructions, loungeTopicSuggestionSchema, readLoungeTopicSuggestions } from '../src/lib/loungeTopics';
 import { loungeReplyInstructions, loungeReplySchema, readLoungeReplies } from '../src/lib/loungeReplies';
 import { loungeSessionPrompt, loungeSessionStagesForTopic, type LoungeSession } from '../src/lib/loungeSession';
-import { applyDecay, relationshipAsTold, describeRelationship, describeTurnChange, getRelationshipConfig, moodFromRoom, processTurn, relationshipEventInstructionsFor, relationshipEventsSchema, relationshipFromRow, startsAtClosestStage, relationshipAdultModeText, relationshipPromptContext, relationshipReplyInstructionsFor, relationshipResponseInstructionsFor, relationshipState, longMemoryInstructions, longMemoryUseInstructions, longMemoryWriteInstructions, longMemoryStoryUseInstructions, longMemoryStoryWriteInstructions, memoriesForView, memoryEmbeddingText, memoryKindLabels, memoryOpsSchema, normalizeMemoryOps, openingFollowUp, selectMemoriesForPrompt, relationshipRecentChanges, type MemoryRow, type RelationshipChange, type RelationshipRow, type RelationshipView } from '../src/lib/relationship';
+import { applyDecay, relationshipAsTold, speechLevel, describeRelationship, describeTurnChange, getRelationshipConfig, moodFromRoom, processTurn, relationshipEventInstructionsFor, relationshipEventsSchema, relationshipFromRow, startsAtClosestStage, relationshipAdultModeText, relationshipPromptContext, relationshipReplyInstructionsFor, relationshipResponseInstructionsFor, relationshipState, longMemoryInstructions, longMemoryUseInstructions, longMemoryWriteInstructions, longMemoryStoryUseInstructions, longMemoryStoryWriteInstructions, memoriesForView, memoryEmbeddingText, memoryKindLabels, memoryOpsSchema, normalizeMemoryOps, openingFollowUp, selectMemoriesForPrompt, relationshipRecentChanges, type MemoryRow, type RelationshipChange, type RelationshipRow, type RelationshipView } from '../src/lib/relationship';
 
 export const config = { runtime: 'edge' };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
@@ -733,24 +733,45 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
     if (body.action === 'call-greeting') {
       if (!loungeCallId(body.ring) || !loungeCallId(body.attempt) || typeof body.character !== 'string') return json({ error: '올바르지 않은 통화 요청이에요.' }, 400);
       const character = body.character;
-      const text = Object.hasOwn(loungeCallGreetings, character) ? loungeCallGreetings[character] : undefined;
       // Use the live opening when this deployment speaks with a different voice.
       const paused = process.env.LOUNGE_ELEVEN_PAUSED ? process.env.LOUNGE_ELEVEN_PAUSED !== 'off' : undefined;
-      if (!text || isLoungeWithdrawnHost(character) || !serviceHeaders || !process.env.ELEVENLABS_API_KEY
+      if (!loungeCallGreeting(character, false) || isLoungeWithdrawnHost(character) || !serviceHeaders || !process.env.ELEVENLABS_API_KEY
         || loungeDefaultSpeechEngine(character, paused) !== 'eleven-v4-turbo'
         || loungeEngineVoice('eleven', character, process.env.LOUNGE_VOICE_IDS) !== loungeEngineVoice('eleven', character)) return json({ ready: false });
       const user = await readJson<{ id: string; email?: string; is_anonymous?: boolean }>(auth, 'lounge');
       if (user.is_anonymous) return json({ ready: false });
+      // 반말 or not, by the rule a reply follows (see the turn's speech): what the two agreed in this room, else the
+      // relationship stage as told. Read alongside the allowance; a character with one opening reads nothing.
+      const relationshipConfig = Object.hasOwn(loungeCallCasualGreetings, character) ? getRelationshipConfig(character) : undefined;
+      const read = <T,>(table: string, select: string) => fetchTimed(`${url}/rest/v1/${table}?user_id=eq.${encodeURIComponent(user.id)}&character_id=eq.${encodeURIComponent(character)}&select=${select}`, { headers: serviceHeaders }, 4_000)
+        .then(async response => response.ok ? (await readJson<T[]>(response, 'lounge'))[0] ?? null : undefined).catch(() => undefined);
+      const speechRead = relationshipConfig ? Promise.all([
+        read<RelationshipRow>('voice_lounge_relationships', '*'),
+        read<{ state: unknown }>('voice_lounge_companion_state', 'state'),
+      ]) : undefined;
       if (loungeCallLimitsOn(process.env)) {
         const state = await callService('lounge_call_status', { p_user: user.id }, user.email);
         if (state?.exhausted) throw callAllowanceError(state);
       }
+      let casual = false;
+      if (relationshipConfig && speechRead) {
+        const [relationshipRow, companionRow] = await speechRead;
+        // Not knowing how the two speak, the live opening decides it rather than a clip in the wrong speech.
+        if (relationshipRow === undefined || companionRow === undefined) return json({ ready: false });
+        const agreed = companionRow ? loungeRoomSpeechLevel(normalizeLoungeCompanionState(companionRow.state, roomId)) : undefined;
+        if (agreed === 'casual' || agreed === 'polite') casual = agreed === 'casual';
+        else {
+          const record = applyDecay(relationshipFromRow(relationshipConfig, relationshipRow, { closest: startsAtClosestStage(user, process.env) }), relationshipConfig, new Date());
+          casual = speechLevel(relationshipConfig, relationshipAsTold(relationshipConfig, record).stage) === 'casual';
+        }
+      }
+      const greeting = loungeCallGreeting(character, casual)!;
       const saved = await fetchTimed(`${url}/rest/v1/rpc/save_lounge_call_greeting`, {
         method: 'POST', headers: serviceHeaders,
-        body: JSON.stringify({ p_ring: body.ring, p_room: roomId, p_attempt: body.attempt, p_user: user.id, p_character: character, p_text: text }),
+        body: JSON.stringify({ p_ring: body.ring, p_room: roomId, p_attempt: body.attempt, p_user: user.id, p_character: character, p_text: greeting.text }),
       }, 4_000);
       if (!saved.ok) throw await loungeRpcFailure(saved, 'save_lounge_call_greeting');
-      return json({ ready: await readJson<boolean>(saved, 'lounge') });
+      return json(await readJson<boolean>(saved, 'lounge') ? { ready: true, casual: greeting.casual } : { ready: false });
     }
     // Whether this room's call is one the character placed (a scheduled call the member picked up, loungeScheduledCall.ts).
     // Without the migration, or when it cannot be read, it is not.
