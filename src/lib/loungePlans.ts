@@ -71,6 +71,9 @@ export const loungeTesterCallMinutesByAccount: Readonly<Record<string, number>> 
   'beta06@saseok.kr': 20, 'beta07@saseok.kr': 20, 'adult06@saseok.kr': 20, 'adult07@saseok.kr': 20,
   'beta08@saseok.kr': 20, 'adult08@saseok.kr': 20,
   'beta09@saseok.kr': 20, 'adult09@saseok.kr': 20,
+  'beta10@saseok.kr': 20, 'adult10@saseok.kr': 20,
+  'beta11@saseok.kr': 20, 'adult11@saseok.kr': 20,
+  'beta12@saseok.kr': 20, 'adult12@saseok.kr': 20,
 };
 export function loungeCallLimitMinutes(plan: unknown, env: Record<string, string | undefined>, tester = false, legacy = false, email?: string) {
   if (plan === 'plus' || plan === 'pro') return loungeCallMinutes[plan];
