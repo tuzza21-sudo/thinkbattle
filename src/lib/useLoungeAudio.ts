@@ -215,14 +215,15 @@ export function useLoungeAudio(roomId: string, hostId: string, onUtterance: (aud
       });
       await room.connect(credentials.url, credentials.token);
       if (generation !== version.current) { await room.disconnect(); return; }
-      try {
+      setConnected(true); sync(); enableAudio();
+      void (async () => {
         const { data: profile } = await supabase.from('users').select('lounge_avatar_path').eq('id', room.localParticipant.identity).single();
         const { loungeAvatarUrl } = await loadLoungeAvatar(profile?.lounge_avatar_path);
+        if (generation !== version.current || roomRef.current !== room) return;
         const saved = localStorage.getItem(`lounge-avatar:${room.localParticipant.identity}`);
         const avatar = saved === null ? undefined : readAvatar(JSON.stringify({ loungeAvatar: Number(saved) }));
         if (loungeAvatarUrl || avatar !== undefined) await room.localParticipant.setMetadata(JSON.stringify({ ...JSON.parse(room.localParticipant.metadata || '{}'), loungeAvatar: avatar, loungeAvatarUrl }));
-      } catch { /* Avatar preferences must never prevent voice connection. */ }
-      setConnected(true); sync(); enableAudio();
+      })().catch(() => { /* The avatar can be loaded on the next connection. */ });
     } catch (err) {
       if (generation !== version.current) return;
       const resumeMicrophone = microphoneWanted.current;

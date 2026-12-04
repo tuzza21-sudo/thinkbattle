@@ -838,7 +838,7 @@ test('lounge client preserves non-retryable billing errors for the host schedule
 });
 
 // Run the page's real scheduler and refresh error handler with a clock and API failures, without a browser or LLM.
-function roomRecoveryFixture(failure, { chat = true, group = false } = {}) {
+function roomRecoveryFixture(failure, { chat = true, group = false, incomingRing } = {}) {
   const client = compile('../src/lib/loungeApi.ts', () => ({}));
   const streaming = compile('../src/lib/loungeStream.ts', () => client);
   const source = ts.createSourceFile('LoungePage.tsx', readFileSync(new URL('../src/components/LoungePage.tsx', import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -849,12 +849,12 @@ function roomRecoveryFixture(failure, { chat = true, group = false } = {}) {
   };
   visit(source);
   const ref = current => ({ current });
-  const notices = [], diagnostics = [], shownText = [];
+  const notices = [], diagnostics = [], shownText = [], endedCalls = [];
   let now = 1_000_000, nextResponse, calls = 0;
   const scope = {
     LoungeApiError: client.LoungeApiError, isLoungeChatRoom: lounge.isLoungeChatRoom,
     loungeSoloTiming: lounge.loungeSoloTiming, loungeHostCooldownMs: lounge.loungeHostCooldownMs,
-    readLoungeStream: streaming.readLoungeStream, roomId,
+    readLoungeStream: streaming.readLoungeStream, roomId, incomingRing, answerAttempt: 'picked-up',
     Date: { now: () => now }, console: { warn: (...args) => diagnostics.push(args), info: () => {} },
     current: ref({ room: { id: roomId, host_id: 'me', capacity: group ? 4 : 1, space_id: group ? 'table' : null, voice_on: !chat, status: 'active' },
       messages: [{ id: 1, kind: 'human' }], restrictedIds: [], isHost: true,
@@ -863,7 +863,8 @@ function roomRecoveryFixture(failure, { chat = true, group = false } = {}) {
     lastAttempt: ref(0), lastModeratorRequest: ref(null), hostBlocked: ref(false), audioBlocked: ref(false),
     nextHostAttempt: ref(0), failedAtMessage: ref(0), hostRequest: ref(null), quietFailures: ref(0),
     mounted: ref(true), activeRoomId: ref(roomId), roomNetworkError: ref(null),
-    setError: message => notices.push(message), errorText: error => error.message,
+    setError: message => notices.push(message), setIncomingFailure: message => notices.push(message), errorText: error => error.message,
+    disconnectLoungeCall: async (...args) => { endedCalls.push(args); },
     setPending: () => {}, setChatHostText: text => shownText.push(text), setRoom: () => {}, setSession: () => {},
     stopRingback: () => {}, disconnectUnavailableRoom: () => {}, refreshAfterMessage: async () => {},
     requestLoungeHost: async () => { calls++; if (nextResponse) return nextResponse; throw failure(client.LoungeApiError); },
@@ -874,7 +875,7 @@ function roomRecoveryFixture(failure, { chat = true, group = false } = {}) {
     return new Function(...Object.keys(scope), `${code}\nreturn callback;`)(...Object.values(scope));
   };
   const hostTurn = load('hostTurn');
-  return { scope, notices, diagnostics, shownText, client, calls: () => calls, reportRoomError: load('reportRoomError'),
+  return { scope, notices, diagnostics, shownText, endedCalls, client, calls: () => calls, reportRoomError: load('reportRoomError'),
     attempt: async () => { now = Math.max(now + 10_000, scope.nextHostAttempt.current); await hostTurn('followup'); },
     reply: response => { nextResponse = response; },
   };
@@ -935,6 +936,10 @@ test('login, permission and allowance failures still explain the action needed',
   const group = roomRecoveryFixture(ErrorClass => new ErrorClass('서버 연결이 끊겼어요.', 'lounge_network_error', true), { chat: false, group: true });
   await group.attempt();
   assert.deepEqual(group.notices, ['서버 연결이 끊겼어요.'], 'the shared-room behavior is unchanged');
+  const incoming = roomRecoveryFixture(ErrorClass => new ErrorClass('이번 달 통화 시간을 다 썼어요.', 'lounge_speech_allowance', false), { chat: false, incomingRing: 'ring' });
+  await incoming.attempt();
+  assert.deepEqual(incoming.notices, ['이번 달 통화 시간을 다 썼어요.']);
+  assert.deepEqual(incoming.endedCalls, [['ring', roomId, 'picked-up']]);
 });
 
 test('browser network failures are retryable while deliberate cancellation is preserved', async () => {

@@ -6,7 +6,7 @@
 1. 1:1 대화방 › 대화 설정 › **예약 전화**에서 시간(한국 시간)과 요일을 정한다. "지금 전화 걸어 보기"로 바로 울려 볼 수 있다.
 2. Supabase `pg_cron`이 1분마다 `lounge_calls_tick()`을 돌려, 때가 된 예약마다 벨(`lounge_call_rings`)을 만들고 `POST /api/push?action=ring`을 부른다.
 3. 서버가 데이터 전용 푸시를 보내고, 앱의 `SaseokMessagingService`가 벨소리와 받기/거절 화면을 띄운다(45초).
-4. **받기:** 앱이 `/lounge/{방}?ring={벨}`을 열고 통화를 연결한다. 캐릭터가 먼저 건 사람의 말로 시작한다(`phone_call.you_called`).
+4. **받기:** 앱이 `/lounge/{방}?ring={벨}`의 통화 화면을 바로 연다. 서버에서 수락과 음성 모드 전환을 함께 처리하고, 캐릭터의 준비된 인사를 재생하면서 음성 연결과 대화 기록을 준비한다. 준비된 목소리를 쓸 수 없는 경우 캐릭터가 먼저 건 전화로 기존 음성 응답을 만든다(`phone_call.you_called`).
 5. **거절:** 벨만 거절로 남는다. **안 받음:** 55초 뒤 다음 tick에서 부재중이 되고, 채팅에 한 줄과 "부재중 전화" 알림이 간다.
 
 ## 정해진 것
@@ -16,11 +16,12 @@
 - 웹에서는 예약만 되고 벨은 안드로이드 앱에서만 울린다. 이미 통화 중이면 울리지 않는다.
 
 ## 켜는 방법
-1. Supabase SQL Editor에서 `supabase/migrations/20270132000000_lounge_scheduled_calls.sql` 실행(`pg_cron`, `pg_net` 사용. 비밀값 설정은 없다).
-2. 새 앱 파일(APK/AAB)을 설치한다. 네이티브 코드라 웹 배포만으로는 반영되지 않는다.
+1. Supabase에서 `20270132000000_lounge_scheduled_calls.sql`을 적용한다(`pg_cron`, `pg_net` 사용). 통화 즉시 연결에는 `20270134000000_lounge_call_connect.sql`도 웹 배포 전에 적용한다.
+2. 예약 전화 알림을 지원하는 앱 파일(APK/AAB)을 설치한다. 해당 버전이 설치된 기기에는 통화 화면과 첫 인사 개선이 웹 배포로 반영된다.
 3. 앱에서 알림을 켠다. 안드로이드 14 이상에서 전체 화면 알림이 꺼져 있으면 예약 화면의 "설정 열기"로 켠다.
 
 ## 알아둘 것
 - 앱을 강제 종료했거나 절전 설정이 앱을 재우면 늦거나 오지 않는다.
 - 플레이 스토어에 올릴 때 `USE_FULL_SCREEN_INTENT` 선언이 필요하다. 통화·알람 앱으로 인정되지 않으면 이용자가 직접 켜야 한다.
 - 확인: `select status, count(*) from lounge_call_rings group by 1`, `select * from cron.job_run_details order by start_time desc limit 5`.
+- 앱 수신 이벤트부터 첫 음성이 재생되기까지 걸린 시간은 브라우저 로그의 `incomingCallFirstAudioMs`로 확인한다.

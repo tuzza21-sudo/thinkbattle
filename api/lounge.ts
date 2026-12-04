@@ -1,4 +1,4 @@
-import { loungeAnsweredCallWindowMs, loungeScheduledCallRule } from '../src/lib/loungeScheduledCall';
+import { loungeAnsweredCallWindowMs, loungeCallGreetings, loungeCallId, loungeScheduledCallRule } from '../src/lib/loungeScheduledCall';
 import { drainLoungeTurns, type LoungePendingTurn, type LoungeTurnPayload, type LoungeTurnStore } from '../src/lib/loungeTurnPersistence';
 import { loungeMemberPersonaRule, loungePersonaStoryRule, loungePersonaStoryScenario, loungePersonaStoryScenarioId, loungeRoomPersona, loungeRoomPersonaStory, type LoungeMemberPersonaRow } from '../src/lib/loungePersonas';
 import { getLoungeCharacter, loungeAdultDepth, loungeAdultSceneSpeech, loungeAdultVoiceNote, loungeCharacterRules, loungeDefaultAdultMode, loungeBiblePrompt, loungeCompanionPersonaPrompt, loungeCompanionVoiceExamples, loungeOneToOneCharacterRules, loungePersonaPrompt } from '../src/lib/loungeCharacters';
@@ -525,7 +525,7 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
     try { body = JSON.parse(raw); } catch { return json({ error: '올바르지 않은 요청이에요.' }, 400); }
     requestAction = String(body.action); requestRoom = typeof body.roomId === 'string' ? body.roomId : '';
     const roomId = typeof body.roomId === 'string' ? body.roomId : '';
-    if (!/^lounge-[a-f0-9-]{36}$/.test(roomId) || !['transcribe', 'dictate', 'host', 'prepare', 'relationship', 'topics', 'replies', 'speech', 'call-tick', 'room-memory', 'room-memory-forget', 'rewind', 'message-voice', 'lesson-situation', 'lesson-situation-edit', 'lesson-enrich', 'lesson-goal', 'training-start', 'class-pick'].includes(String(body.action))) return json({ error: '올바르지 않은 라운지 요청이에요.' }, 400);
+    if (!/^lounge-[a-f0-9-]{36}$/.test(roomId) || !['transcribe', 'dictate', 'host', 'prepare', 'relationship', 'topics', 'replies', 'speech', 'call-tick', 'call-greeting', 'room-memory', 'room-memory-forget', 'rewind', 'message-voice', 'lesson-situation', 'lesson-situation-edit', 'lesson-enrich', 'lesson-goal', 'training-start', 'class-pick'].includes(String(body.action))) return json({ error: '올바르지 않은 라운지 요청이에요.' }, 400);
     const auth = await fetchTimed(`${url}/auth/v1/user`, { headers });
     if (!auth.ok) return json({ error: '로그인 세션이 만료되었어요.' }, 401);
 
@@ -724,6 +724,34 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
       const limitMinutes = loungeCallLimitMinutes(state.plan, process.env, Boolean(state.tester), Boolean(state.legacy), email);
       return { usedSeconds: state.seconds, limitMinutes, plan: state.plan, tester: Boolean(state.tester), legacy: state.legacy ? true : undefined, enforced, exhausted: enforced && state.seconds >= limitMinutes * 60 };
     };
+    const callAllowanceError = (state: { plan: string | null; tester?: boolean; legacy?: boolean }) => new LoungeUpstreamError(
+      state.plan || state.tester || state.legacy
+        ? `이번 달 ${state.tester && !state.plan ? '베타테스터 ' : ''}통화 시간을 다 썼어요. ${state.legacy && !state.plan && !state.tester ? '다음 달에 다시 쓸 수 있어요. ' : ''}대화는 글로 이어 갈게요.`
+        : '무료 통화 시간을 다 썼어요. Plus·Pro 이용권으로 더 쓸 수 있어요. 대화는 글로 이어 갈게요.',
+      403, 'lounge_speech_allowance', false, 60,
+    );
+    if (body.action === 'call-greeting') {
+      if (!loungeCallId(body.ring) || !loungeCallId(body.attempt) || typeof body.character !== 'string') return json({ error: '올바르지 않은 통화 요청이에요.' }, 400);
+      const character = body.character;
+      const text = Object.hasOwn(loungeCallGreetings, character) ? loungeCallGreetings[character] : undefined;
+      // Use the live opening when this deployment speaks with a different voice.
+      const paused = process.env.LOUNGE_ELEVEN_PAUSED ? process.env.LOUNGE_ELEVEN_PAUSED !== 'off' : undefined;
+      if (!text || isLoungeWithdrawnHost(character) || !serviceHeaders || !process.env.ELEVENLABS_API_KEY
+        || loungeDefaultSpeechEngine(character, paused) !== 'eleven-v4-turbo'
+        || loungeEngineVoice('eleven', character, process.env.LOUNGE_VOICE_IDS) !== loungeEngineVoice('eleven', character)) return json({ ready: false });
+      const user = await readJson<{ id: string; email?: string; is_anonymous?: boolean }>(auth, 'lounge');
+      if (user.is_anonymous) return json({ ready: false });
+      if (loungeCallLimitsOn(process.env)) {
+        const state = await callService('lounge_call_status', { p_user: user.id }, user.email);
+        if (state?.exhausted) throw callAllowanceError(state);
+      }
+      const saved = await fetchTimed(`${url}/rest/v1/rpc/save_lounge_call_greeting`, {
+        method: 'POST', headers: serviceHeaders,
+        body: JSON.stringify({ p_ring: body.ring, p_room: roomId, p_attempt: body.attempt, p_user: user.id, p_character: character, p_text: text }),
+      }, 4_000);
+      if (!saved.ok) throw await loungeRpcFailure(saved, 'save_lounge_call_greeting');
+      return json({ ready: await readJson<boolean>(saved, 'lounge') });
+    }
     // Whether this room's call is one the character placed (a scheduled call the member picked up, loungeScheduledCall.ts).
     // Without the migration, or when it cannot be read, it is not.
     const characterCalled = async () => {
@@ -2349,7 +2377,7 @@ photo_asked: 사용자의 가장 최근 발언이 캐릭터의 사진이나 지�
     // Past the month's minutes of calls (unless LOUNGE_CALL_LIMITS=off) the call's replies stay text, the same way a used premium voice does.
     const callGate: Promise<void> | undefined = phoneCall && (!practiceRoom || youCalled) && loungeCallLimitsOn(process.env) && !user.is_anonymous
       ? callService('lounge_call_status', { p_user: user.id }, user.email).then(state => {
-        if (state?.exhausted && !speechRefused) speechRefused = new LoungeUpstreamError(state.plan ? '이번 달 통화 시간을 다 썼어요. 대화는 글로 이어 갈게요.' : state.tester ? '이번 달 베타테스터 통화 시간을 다 썼어요. 대화는 글로 이어 갈게요.' : state.legacy ? '이번 달 통화 시간을 다 썼어요. 다음 달에 다시 쓸 수 있어요. 대화는 글로 이어 갈게요.' : '무료 통화 시간을 다 썼어요. Plus·Pro 이용권으로 더 쓸 수 있어요. 대화는 글로 이어 갈게요.', 403, 'lounge_speech_allowance', false, 60);
+        if (state?.exhausted && !speechRefused) speechRefused = callAllowanceError(state);
       }).catch(() => { console.warn('[Lounge call] allowance not read, speaking anyway'); })
       : undefined;
     let speechProvider = 'openai', spentChars = 0, elevenBusyRetries = 0, elevenBackupLines = 0;

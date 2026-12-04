@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { loadTs } from './lounge-ts-loader.mjs';
 
 const calls = loadTs(fileURLToPath(new URL('../src/lib/loungeScheduledCall.ts', import.meta.url)));
 const push = loadTs(fileURLToPath(new URL('../api/push.ts', import.meta.url))).default;
+const lounge = loadTs(fileURLToPath(new URL('../api/lounge.ts', import.meta.url))).default;
 const ring = '11111111-1111-4111-8111-111111111111';
 const room = 'lounge-22222222-2222-4222-8222-222222222222';
 const post = (action, body) => push(new Request(`https://saseok.kr/api/push?action=${action}`, { method: 'POST', body: JSON.stringify(body) }));
@@ -76,4 +78,54 @@ test('days are told as they are chosen', () => {
   assert.equal(calls.loungeCallDaysText([1, 2, 3, 4, 5]), '평일');
   assert.equal(calls.loungeCallDaysText([0, 6]), '주말');
   assert.equal(calls.loungeCallDaysText([0, 3, 1]), '월·수·일');
+});
+
+test('each scheduled greeting ships with the clip the app preloads', () => {
+  for (const id of Object.keys(calls.loungeCallGreetings)) {
+    const clip = readFileSync(new URL(`../public${calls.loungeCallGreetingUrl(id)}`, import.meta.url));
+    assert.ok(clip.length > 1000 && ((clip[0] === 0xff && (clip[1] & 0xe0) === 0xe0) || clip.subarray(0, 3).toString() === 'ID3'), id);
+  }
+});
+
+test('a prepared greeting checks the call allowance and records the matching text without calling a model', async () => {
+  const originalFetch = globalThis.fetch;
+  const names = ['SUPABASE_ANON_KEY', 'ELEVENLABS_API_KEY', 'LOUNGE_CALL_LIMITS', 'LOUNGE_ELEVEN_PAUSED', 'LOUNGE_VOICE_IDS'];
+  const originalEnv = names.map(name => process.env[name]);
+  Object.assign(process.env, { SUPABASE_ANON_KEY: 'anon', ELEVENLABS_API_KEY: 'voice', LOUNGE_CALL_LIMITS: 'on', LOUNGE_ELEVEN_PAUSED: 'off', LOUNGE_VOICE_IDS: '' });
+  const user = row().user_id, character = row().character_id, attempt = '44444444-4444-4444-8444-444444444444';
+  const request = () => new Request('https://saseok.kr/api/lounge', {
+    method: 'POST', headers: { Authorization: 'Bearer member', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'call-greeting', roomId: room, ring, attempt, character, text: 'ignored client text' }),
+  });
+  const saved = [];
+  let exhausted = false, validRing = true;
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    assert.equal(url.host, 'db.test');
+    if (url.pathname === '/auth/v1/user') return Response.json({ id: user });
+    if (url.pathname === '/rest/v1/rpc/lounge_call_status') return Response.json({ seconds: exhausted ? 9000 : 0, tester: true });
+    assert.equal(url.pathname, '/rest/v1/rpc/save_lounge_call_greeting');
+    assert.equal(init.headers.Authorization, 'Bearer service');
+    saved.push(JSON.parse(init.body));
+    return Response.json(validRing);
+  };
+  try {
+    assert.deepEqual(await (await lounge(request())).json(), { ready: true });
+    assert.deepEqual(saved, [{ p_ring: ring, p_room: room, p_attempt: attempt, p_user: user, p_character: character, p_text: calls.loungeCallGreetings[character] }]);
+    validRing = false;
+    assert.deepEqual(await (await lounge(request())).json(), { ready: false });
+    exhausted = true;
+    const refused = await lounge(request());
+    assert.equal(refused.status, 403);
+    assert.equal((await refused.json()).code, 'lounge_speech_allowance');
+    assert.equal(saved.length, 2);
+    process.env.LOUNGE_ELEVEN_PAUSED = 'on';
+    assert.deepEqual(await (await lounge(request())).json(), { ready: false });
+    assert.equal(saved.length, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [index, name] of names.entries()) {
+      if (originalEnv[index] === undefined) delete process.env[name]; else process.env[name] = originalEnv[index];
+    }
+  }
 });

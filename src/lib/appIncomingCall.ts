@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { isSaseokApp } from './nativeApp';
+import { loungeCallId } from './loungeScheduledCall';
 
 /**
  * A scheduled call in the Android app (2026-12-03): the app's own code rings (android/.../IncomingCallActivity), and
@@ -21,17 +22,22 @@ export const openFullScreenSettings = () => plugin.openFullScreenSettings();
 /** The call is over: the app goes behind the lock screen again if the phone was locked when it rang. */
 export const incomingCallEnded = () => { if (canRing()) void plugin.endCall().catch(() => undefined); };
 
-const open = async () => {
-  const call = await plugin.takePendingCall();
-  if (/^lounge-[a-f0-9-]{36}$/.test(call.room ?? '') && /^[0-9a-f-]{36}$/i.test(call.ring ?? '')) window.location.assign(`/lounge/${call.room}?ring=${call.ring}`);
+export const incomingLoungeRing = (room: string | undefined, search: string) => {
+  const ring = new URLSearchParams(search).get('ring');
+  return /^lounge-[a-f0-9-]{36}$/.test(room ?? '') && loungeCallId(ring) ? ring : undefined;
 };
 
 let listening = false;
-export async function listenForIncomingCalls() {
+export async function listenForIncomingCalls(openCall: (room: string, ring: string, receivedAt: number) => void) {
   if (!canRing() || listening) return;
   listening = true;
+  const open = async () => {
+    const receivedAt = Date.now();
+    const call = await plugin.takePendingCall();
+    if (call.room && /^lounge-[a-f0-9-]{36}$/.test(call.room) && loungeCallId(call.ring)) openCall(call.room, call.ring, receivedAt);
+  };
   try {
-    await plugin.addListener('callAccepted', () => void open());
+    await plugin.addListener('callAccepted', () => void open().catch(() => incomingCallEnded()));
     // The app was started by 받기: the call is already waiting.
     await open();
   } catch (error) { console.warn('[call] incoming calls not watched', error instanceof Error ? error.message : error); }
