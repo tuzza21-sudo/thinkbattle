@@ -5452,7 +5452,7 @@ test('the beta account adult05 starts a new chat at the closest stage, every oth
   }
 });
 
-test('a voice conversation within a day of the last message is the same chat by voice, side by side; later than that it is a phone call (2026-11-18)', async () => {
+test('a voice conversation within four hours of the last message is the same chat by voice, side by side; later than that it is a phone call (2026-11-18; four hours since 2026-12-05)', async () => {
   const hour = 3_600_000, now = Date.now();
   const wineBar = '지금 장면: 와인바 — 둘이 마주 앉아 있다';
   assert.equal(lounge.loungeCallTogether([{ at: now - 2 * hour }], wineBar, true, now), true, 'a call placed two hours after the last message, in a place the two were in');
@@ -5463,7 +5463,9 @@ test('a voice conversation within a day of the last message is the same chat by 
   assert.equal(lounge.loungeCallTogether([{ at: now - 2 * hour }], '', true, now, '북한산 입구'), true, "the engine's scene is a place the two are in");
   assert.equal(lounge.loungeCallTogether([{ at: now - 2 * hour }], wineBar, true, now, '전화 통화 중'), false, "the engine's scene is a call");
   assert.equal(lounge.loungeCallTogether([{ at: now - 2 * hour }], '지금 장면: 각자 있는 곳', true, now), false, '"각자" is no place');
-  assert.equal(lounge.loungeCallTogether([{ at: now - 25 * hour }], wineBar, true, now), false, 'a day and an hour');
+  assert.equal(lounge.loungeCallTogether([{ at: now - 3.9 * hour }], wineBar, true, now), true, 'just under four hours');
+  assert.equal(lounge.loungeCallTogether([{ at: now - 4 * hour - 60_000 }], wineBar, true, now), false, 'four hours and a minute is a call (2026-12-05, by the owner)');
+  assert.equal(lounge.loungeCallTogetherHours, 4);
   assert.equal(lounge.loungeCallTogether([], '', true, now), false, 'nothing to continue');
   assert.equal(lounge.loungeCallTogether([{ at: NaN }], '', true, now), false, 'unknown time');
   assert.equal(lounge.loungeCallTogether([{ at: now - 1000 }], '지금 장면: 와인바', false, now), true, 'later turns keep it');
@@ -5489,15 +5491,23 @@ test('a voice conversation within a day of the last message is the same chat by 
   const afterCall = await turn({ ago: 5 * 60_000, reason: 'opening', callStart: true, memory: '지금 장면: 통화 중 — 각자 집' });
   assert.deepEqual(afterCall.input.phone_call, { just_connected: true }, 'a call five minutes after a call is a call');
   const warm = await turn({ ago: 2 * hour, reason: 'opening', callStart: true, memory: wineBar });
-  assert.deepEqual(warm.input.phone_call, { just_connected: true, together: true });
-  assert.match(warm.instructions, /phone_call\.together=true이면 전화가 아니다/);
-  assert.match(warm.instructions, /같은 자리에서 곁에 앉아 이어서 말한다/);
+  // 2026-12-05: side by side the turn carries no phone_call at all, so the phone rules cannot pull a small model into
+  // picking up a call ("웬일이에요, 방금 일어나서" at a wine bar at night).
+  assert.equal(warm.input.phone_call, undefined, 'no phone call in the input');
+  assert.deepEqual(warm.input.voice_together, { just_switched: true });
+  assert.match(warm.instructions, /voice_together가 있으면 전화 통화가 아니다/);
+  assert.match(warm.instructions, /clock이나 now의 실제 시각으로 바꾸지 않고/);
+  assert.doesNotMatch(warm.instructions, /phone_call\.together/, 'the phone rules no longer carry the side-by-side case');
   assert.equal(warm.after.instructions.includes('이번 대화는 전화 통화다'), false, 'the summary does not become a call scene');
   assert.equal(JSON.parse(warm.after.input).phone_call, undefined);
   const warmLater = await turn({ ago: 1000 });
-  assert.deepEqual(warmLater.input.phone_call, { just_connected: false, together: true });
+  assert.equal(warmLater.input.phone_call, undefined);
+  assert.deepEqual(warmLater.input.voice_together, { just_switched: false });
   const cold = await turn({ ago: 2 * 24 * hour, reason: 'opening', callStart: true });
   assert.deepEqual(cold.input.phone_call, { just_connected: true }, 'two days later it is a phone call');
+  assert.equal(cold.input.voice_together, undefined);
+  const fiveHours = await turn({ ago: 5 * hour, reason: 'opening', callStart: true, memory: wineBar });
+  assert.deepEqual(fiveHours.input.phone_call, { just_connected: true }, 'five hours after the last message it is a phone call, wherever they were');
   assert.match(cold.after.instructions, /memory 첫 줄은 '지금 장면: 통화 중/);
   assert.equal(JSON.parse(cold.after.input).phone_call, true);
   const coldLater = await turn({ ago: 1000, memory: '지금 장면: 통화 중 — 각자 집' });
