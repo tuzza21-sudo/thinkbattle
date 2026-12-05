@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Check, ChevronDown, Feather, Flame, PawPrint, Sparkles, Zap } from 'lucide-react';
+import { Check, ChevronDown, Feather, Flame, Gem, PawPrint, Sparkles, Zap } from 'lucide-react';
 import { getLoungeChatModel, loungeChatModelsFor } from '../lib/loungeModels';
 
-const modelIcons: Record<string, typeof Zap> = { gpt: Zap, 'gemini-flash': Sparkles, 'deepseek-flash': Flame, 'deepseek-raccoon': PawPrint, 'claude-haiku': Feather };
+const modelIcons: Record<string, typeof Zap> = { gpt: Zap, 'gemini-flash': Sparkles, 'deepseek-flash': Flame, 'deepseek-raccoon': PawPrint, 'claude-haiku': Feather, 'gemini-carbon': Gem };
 
 /**
  * The conversation model of a one-to-one room: a pill with the model in use that opens a short menu above it, each

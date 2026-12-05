@@ -4,7 +4,7 @@ import { loungeMemberPersonaRule, loungePersonaStoryRule, loungePersonaStoryScen
 import { getLoungeCharacter, loungeAdultDepth, loungeAdultSceneSpeech, loungeAdultVoiceNote, loungeCharacterRules, loungeDefaultAdultMode, loungeBiblePrompt, loungeCompanionPersonaPrompt, loungeCompanionVoiceExamples, loungeOneToOneCharacterRules, loungePersonaPrompt } from '../src/lib/loungeCharacters';
 import { loungeEmbeddingModel, loungeKnowledgeDimensions, loungeKnowledgeNamed, loungeKnowledgeNameTokens, loungeKnowledgePrompt, loungeKnowledgeQuery, normalizeLoungeEmbedding, type LoungeKnowledgeEntry } from '../src/lib/loungeKnowledge';
 import { loungeCustomPortraitUrl, registerLoungeCustomCharacterRow, type LoungeCustomCharacterRow } from '../src/lib/loungeCustomCharacters';
-import { getLoungeChatModel, loungeAdultChatModel, loungeAdultChatUrl, loungeEmptyWord, loungeGeminiChatModels, loungeOpenrouterAnswersAdult, loungeOpenrouterModelFor, loungeRaccoonUrl, loungeRoomChatModelId } from '../src/lib/loungeModels';
+import { getLoungeChatModel, loungeAdultChatModel, loungeAdultChatUrl, loungeEmptyWord, loungeGeminiModelFor, loungeGeminiThinksLong, loungeOpenrouterAnswersAdult, loungeOpenrouterModelFor, loungeRaccoonUrl, loungeRoomChatModelId } from '../src/lib/loungeModels';
 import { loungeAskedMove, type LoungeSceneDecision, loungePracticeRecent, loungePracticeReplySchema, loungePracticeRules, loungeClock, loungeClockRule, loungeMemoryLedgerFromSummary, loungeMemoryLedgerForRecorder, loungeMemoryLedgerInstructions, loungeMemoryLedgerSchema, loungeMemoryLedgerFields, loungeMemoryText, applyLoungeMemoryLedger, forgetLoungeMemoryLine, loungeForgottenInstruction, loungeSkipsAnalyzer, alignLoungeProposalEvents, cleanLoungeCompanionReply, cleanLoungeInnerVoice, loungeEnglishReply, loungeLanguageNote, loungeNotKorean, withoutStrayHan, decideLoungeScene, loungeCarry, loungeAnalyzerInput, loungeTurnAnalyzerInstructions, loungeTurnAnalysisSchema, loungeTurnMessages, loungeRoomMemoryForPrompt, loungeRoomSpeechLevel, loungeSelfStoriesForPrompt, loungeSelfStoriesForRecorder, loungeCharacterLifeForPrompt, normalizeLoungeCharacterLife, loungeCompanionReplyLimit, loungeCompanionOutputTokens, loungeRecentFullMessages, loungeCompanionReplySchema, loungeCompanionReplyReview, loungeCompanionRules, loungeCompanionUpdateFields, loungeCompanionUpdateInstructions, loungeCompanionUpdateSchema, loungeConversationFocusRule, loungeContinuityRule, loungeOwnWordsRule, loungeDirectionRule, loungeInstructionsCacheBreakpoint, loungeReading, loungeScenarioDistanceRule, loungeMessengerChat, loungeTurnConditions, loungeInnerVoiceDue, loungeInnerVoiceMatters, nextLoungeCompanionState, normalizeLoungeCompanionState, readLoungeTurnAnalysis, type LoungeCompanionUpdate, loungeRoomMemoryInstructionsFor, loungePacingMemoryRule, loungeRoomSummarySnapshotRule, loungePendingPlansSchema, loungePendingPlansInstructions, loungeRecordsPendingPlans, loungeSummaryWithGroundedPlans } from '../src/lib/loungeMessenger';
 import { loungeScenarioCasualStart, loungeScenarioRelationshipContext, normalizeLoungeRoomScenario } from '../src/lib/loungeScenarios';
 import { advanceLoungeConsult, isLoungeConsultRoom, loungeConsultFormInput, loungeConsultRules, loungeConsultSajuInput, loungeInterpreterRequest, loungeReadingSchema, readLoungeConsultState, readLoungeReading, withLoungeReading, type LoungeConsultState } from '../src/lib/loungeConsult';
@@ -2639,8 +2639,9 @@ photo_asked: 사용자의 가장 최근 발언이 캐릭터의 사진이나 지�
           // The same instructions, input and JSON shape sent to Gemini; its streamed text feeds the same early reply.
           const geminiReply = async () => {
             partialLength = 0;
-            const pro = chatModel.id === 'gemini-pro';
-            const model = pro ? process.env.LOUNGE_GEMINI_PRO_MODEL || loungeGeminiChatModels['gemini-pro'] : process.env.LOUNGE_GEMINI_FLASH_MODEL || loungeGeminiChatModels['gemini-flash'];
+            // 카본 and 아리아 딥 think first, so they get the longer wait and more room (2026-12-05).
+            const pro = loungeGeminiThinksLong(chatModel.id);
+            const model = loungeGeminiModelFor(chatModel.id, process.env);
             // No reply text yet after loungeGeminiFirstTextMs: given up, so DeepSeek answers (2026-11-24, by the owner: Gemini held
             // a 차유진 turn for 68 s before failing, and three turns were lost while the member waited up to 2m41s).
             const stall = new AbortController();
@@ -2793,7 +2794,7 @@ photo_asked: 사용자의 가장 최근 발언이 캐릭터의 사진이나 지�
             const adultBackend = provider === 'nanogpt' || (provider === 'deepseek' && adultReply && !adultViaDeepseek);
             const label = {
               provider: adultBackend ? 'nanogpt' : provider === 'deepseek-plain' ? 'deepseek' : provider,
-              model: provider === 'gemini' ? String(chatModel.id === 'gemini-pro' ? process.env.LOUNGE_GEMINI_PRO_MODEL || loungeGeminiChatModels['gemini-pro'] : process.env.LOUNGE_GEMINI_FLASH_MODEL || loungeGeminiChatModels['gemini-flash'])
+              model: provider === 'gemini' ? String(loungeGeminiModelFor(chatModel.id, process.env))
                 : provider === 'openrouter' ? String(loungeOpenrouterModelFor(chatModel.id, process.env))
                   : adultBackend ? String(process.env.LOUNGE_ADULT_MODEL || loungeAdultChatModel) : provider === 'openai' ? String(modelRequest.model ?? 'openai') : 'deepseek-flash',
             };

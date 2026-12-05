@@ -2285,7 +2285,7 @@ test('a room set to Gemini sends the same instructions and JSON shape there; if 
         if (url.includes('voice_lounge_rooms?')) return result([{ topic: '영화', host_persona: 'ina', memory: '', capacity: 1, space_id: null, voice_on: false, ai_model: 'gemini-flash' }]);
         if (url.includes('voice_lounge_messages?') || url.includes('voice_lounge_members?')) return result([]);
         if (url.includes(':streamGenerateContent')) {
-          assert.match(url, /models\/gemini-3\.8-flash:streamGenerateContent\?alt=sse/); assert.equal(init.headers['x-goog-api-key'], 'gemini-key');
+          assert.match(url, /models\/gemini-4-hydrogen:streamGenerateContent\?alt=sse/); assert.equal(init.headers['x-goog-api-key'], 'gemini-key');
           geminiBody = JSON.parse(init.body);
           if (!geminiWorks) return result({ error: { code: 503 } }, 503);
           return sse([
@@ -4857,9 +4857,9 @@ test('a story in episodes: the character leads the current episode, the checkpoi
 });
 
 test('the picker offers 아리아, 오닉스, 라쿤 and 하이쿠 under code names (no 노바, no GLM), and 오닉스 is the default', () => {
-  assert.deepEqual(modelsLib.loungeOfferedChatModels.map(model => model.id), ['deepseek-flash', 'gemini-flash', 'deepseek-raccoon', 'claude-haiku']);
-  assert.deepEqual(modelsLib.loungeOfferedChatModels.map(model => model.label), ['오닉스', '아리아', '라쿤', '하이쿠'], '오닉스 first, 하이쿠 after 라쿤');
-  assert.deepEqual(modelsLib.loungeOfferedChatModels.map(model => model.description), ['빠르고 자유로운 대화', '표현이 풍부한 대화', '균형잡힌 대화', '섬세하게 풀어 가는 대화']);
+  assert.deepEqual(modelsLib.loungeOfferedChatModels.map(model => model.id), ['deepseek-flash', 'gemini-flash', 'deepseek-raccoon', 'claude-haiku', 'gemini-carbon']);
+  assert.deepEqual(modelsLib.loungeOfferedChatModels.map(model => model.label), ['오닉스', '아리아', '라쿤', '하이쿠', '카본'], '오닉스 first, 하이쿠 after 라쿤, 카본 last');
+  assert.deepEqual(modelsLib.loungeOfferedChatModels.map(model => model.description), ['빠르고 자유로운 대화', '표현이 풍부한 대화', '균형잡힌 대화', '섬세하게 풀어 가는 대화', '답은 조금 느려도 깊이 생각하는 대화']);
   // 하이쿠 (2026-11-22): the same OpenRouter route as 라쿤 with its own model; a call goes to the fast GPT and an adult scene is not asked of it
   const haiku = modelsLib.getLoungeChatModel('claude-haiku');
   assert.equal(haiku.provider, 'openrouter'); assert.equal(haiku.voiceFallback, 'gpt', 'a call takes 오닉스\'s path: the fast GPT');
@@ -4886,7 +4886,13 @@ test('the picker offers 아리아, 오닉스, 라쿤 and 하이쿠 under code na
   for (const model of modelsLib.loungeChatModels) assert.doesNotMatch(`${model.label} ${model.description}`, /GPT|Gemini|DeepSeek|GLM|딥시크|제미나이/i, 'members never see a provider name');
   const gemini = modelsLib.getLoungeChatModel('gemini-flash');
   assert.equal(gemini.provider, 'gemini'); assert.equal(gemini.listed, true);
-  assert.equal(modelsLib.loungeGeminiChatModels['gemini-flash'], 'gemini-3.8-flash');
+  assert.equal(modelsLib.loungeGeminiModelFor('gemini-flash'), 'gemini-4-hydrogen', '아리아 is Gemini 4 Hydrogen (2026-12-05)');
+  assert.equal(modelsLib.loungeGeminiModelFor('gemini-flash', { LOUNGE_GEMINI_FLASH_MODEL: 'gemini-3.8-flash' }), 'gemini-3.8-flash');
+  // 카본 is Gemini 4 Carbon: offered, thinks first (longer wait), and a call of its room is 아리아's
+  const carbon = modelsLib.getLoungeChatModel('gemini-carbon');
+  assert.equal(carbon.label, '카본'); assert.equal(carbon.provider, 'gemini'); assert.equal(carbon.listed, true); assert.equal(carbon.voiceFallback, 'gemini-flash');
+  assert.equal(modelsLib.loungeGeminiModelFor('gemini-carbon'), 'gemini-4-carbon');
+  assert.equal(modelsLib.loungeGeminiThinksLong('gemini-carbon'), true); assert.equal(modelsLib.loungeGeminiThinksLong('gemini-flash'), false);
   assert.equal(modelsLib.getLoungeChatModel('glm-flash').id, 'deepseek-flash', 'a room still set to GLM answers with the default');
   const deepseek = modelsLib.getLoungeChatModel('deepseek-flash');
   assert.equal(deepseek.provider, 'deepseek'); assert.equal(deepseek.voiceFallback, null, 'a call of 오닉스 is DeepSeek\'s too (2026-11-24)');
