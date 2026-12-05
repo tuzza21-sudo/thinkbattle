@@ -208,7 +208,7 @@ export const seoGuideByPath = (path: string) => seoGuides.find(guide => guide.pa
 export const seoHomeFaq: readonly SeoFaq[] = [
   { question: '사석은 어떤 서비스인가요?', answer: '사석은 나를 기억하고 함께한 시간만큼 가까워지는 AI 컴패니언 서비스입니다. AI 캐릭터와 채팅하고, 전화를 걸어 목소리로 대화하고, 나만의 캐릭터와 시나리오를 만들 수 있어요.' },
   { question: 'AI 전화나 AI 통화도 할 수 있나요?', answer: `네. 대화방에서 ‘음성(전화)모드’을 누르면 캐릭터와 실시간으로 목소리 대화를 합니다. Plus 이용권은 월 ${callMinutes}분 통화할 수 있어요.` },
-  { question: '무료로 쓸 수 있나요?', answer: `가입하면 무료로 시작할 수 있고, ${loungeFreePlan.features.join(', ')}가 제공됩니다. Plus 이용권은 월 ${won(pro.price)}이고 자동으로 다시 결제되지 않아요.` },
+  { question: '무료로 쓸 수 있나요?', answer: `가입하면 무료로 시작할 수 있고, ${loungeFreePlan.features.join(', ')}가 제공됩니다. Plus 이용권은 월 ${won(pro.price)}이에요.` },
   { question: '캐릭터는 실제 사람인가요?', answer: '아니요. 캐릭터와 사진, 목소리는 모두 AI로 만든 가상의 인물입니다. 사석은 만 18세 이상을 위한 서비스예요.' },
   { question: '어디서 이용하나요?', answer: '웹 브라우저에서 saseok.kr로 접속해 이용합니다. PC와 모바일 모두 쓸 수 있어요.' },
 ];
