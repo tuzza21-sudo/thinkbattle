@@ -22,7 +22,12 @@ test('the admin conversation view shows only reported parts, testers in full', (
   assert.doesNotMatch(readable, /@/, 'no e-mail addresses in the public repository');
 
   const ui = read('../src/components/LoungeAdminActivity.tsx');
-  assert.match(ui, /room\.fullView \|\| room\.reportCount/, 'a room without reports has no button to open it');
+  assert.match(ui, /readsInFull\(room\.fullView\) \|\| room\.reportCount/, 'a room without reports has no button to open it');
+  // 2026-12-05 (by the owner): before launch everything reads. The older database functions (20270130 not applied) send
+  // no fullView/scope: that is a full read, not "nothing to see".
+  assert.match(ui, /const readsInFull = \(fullView: boolean \| undefined\) => fullView !== false;/, 'a missing fullView reads in full');
+  assert.match(ui, /const partialScope = \(scope: LoungeAdminConversation\['scope'\]\) => scope === 'reported' \|\| scope === 'none';/, 'only a reported or empty scope is partial');
+  assert.doesNotMatch(ui, /conversation\.scope !== 'tester'/, 'a missing scope is not shown as hidden');
 
   const legal = read('../src/components/LegalPage.tsx');
   assert.match(legal, /운영자는 회원이 신고한 답변과 그 앞뒤 대화만 열람하며/, 'the privacy notice says what the code does');
