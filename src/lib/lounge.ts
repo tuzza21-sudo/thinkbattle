@@ -1117,6 +1117,30 @@ export const loungeAfterCallRule = `memory 첫 줄이 '지금 장면: 통화'로
 // An action left open (no closing *) is not read aloud either: `streaming` takes an open * as an action that runs to the end.
 export const loungeSpokenText = (text: string) => splitLoungeActions(splitLoungeInnerVoice(text).reply, { parens: true, streaming: true }).filter(part => !part.action).map(part => part.text).join(' ').replace(/\*/g, '').replace(/\s+/g, ' ').trim();
 
+/**
+ * How much of a one-to-one call reply is spoken (2026-12-05, by the owner): a call reply ran to 176–190 characters
+ * at the median and up to 400 (about a minute of speech) although it is asked for about 150. Past this the reply ends
+ * at the last whole sentence within it, and what is saved is what was heard.
+ */
+export const loungeCallReplyChars = 200;
+export function loungeCallReplyCut(text: string, limit = loungeCallReplyChars) {
+  if (loungeSpokenText(text).length <= limit) return text;
+  // Sentences as written, each with its closing marks and the space after it; the remainder has no sentence end.
+  const sentences = text.match(/[^.!?…~\n]*(?:[.!?…~]+["”’'」)\]]*|\n)\s*/g)?.filter(Boolean) ?? [];
+  let kept = '';
+  for (const sentence of sentences) {
+    if (kept && loungeSpokenText(kept + sentence).length > limit) break;
+    kept += sentence;
+  }
+  kept = kept.trim();
+  // One sentence longer than the whole limit: it is cut at a word.
+  if (loungeSpokenText(kept).length > limit) {
+    const cut = kept.slice(0, limit), space = cut.lastIndexOf(' ');
+    kept = (space > limit / 2 ? cut.slice(0, space) : cut).trim();
+  }
+  return kept || text.slice(0, limit).trim();
+}
+
 /** Help a participant can ask for. `direct` is set by the server when someone addresses the AI by voice. */
 export type LoungeHelpKind = 'spark' | 'question' | 'opinion' | 'topic' | 'summary' | 'direct';
 export const loungeHelpOptions: ReadonlyArray<{ kind: Exclude<LoungeHelpKind, 'direct'>; label: string; description: string }> = [
