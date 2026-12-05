@@ -7,6 +7,7 @@ import { loungeRecording, loungeSpeechPauseMs } from './lounge';
 import { loadLoungeAvatar, safeLoungeAvatarUrl } from './loungeAvatar';
 import { createLoungeTranscriptionQueue } from './loungeTranscription';
 import { isSaseokApp } from './nativeApp';
+import { setCallSpeaker } from './appCall';
 
 export type VoiceParticipant = { id: string; name: string; muted: boolean; avatarIndex?: number; avatarUrl?: string };
 // A person's sustained voice stops the AI. The device that plays the AI locally
@@ -29,6 +30,8 @@ export function useLoungeAudio(roomId: string, hostId: string, onUtterance: (aud
   const microphone = useRef<LocalAudioTrack | null>(null);
   const microphoneWanted = useRef(false);
   const pausedForPlayback = useRef(false);
+  // The app routed this call to the loudspeaker (appCall.ts setCallSpeaker): the microphone stays open while the character speaks.
+  const speakerCall = useRef(false);
   const duplicateKick = useRef(false);
   const [duplicateKicked, setDuplicateKicked] = useState(false);
   const audioContext = useRef<AudioContext | null>(null);
@@ -99,6 +102,7 @@ export function useLoungeAudio(roomId: string, hostId: string, onUtterance: (aud
     if (track) { void roomRef.current?.localParticipant.unpublishTrack(track); track.stop(); }
     if (audioContext.current !== outputContext.current) void audioContext.current?.close(); audioContext.current = null;
     if (!keepIndicator) setMicOn(false);
+    if (!keepIndicator && speakerCall.current) { speakerCall.current = false; void setCallSpeaker(false); }
   }, []);
   const stopMicrophone = useCallback(() => { microphoneWanted.current = false; releaseMicrophone(); }, [releaseMicrophone]);
 
@@ -250,6 +254,11 @@ export function useLoungeAudio(roomId: string, hostId: string, onUtterance: (aud
       audioContext.current = context; enableAudio();
       // Level detection reads zeros while the context is suspended, which looks like a dead microphone on a phone.
       await context.resume().catch(() => {});
+      // A one-to-one call in the app goes on the loudspeaker and keeps this microphone open, so a voice can cut the character off.
+      if (capacity === 1 && isSaseokApp() && !speakerCall.current) {
+        speakerCall.current = await setCallSpeaker(true);
+        if (roomRef.current !== room || microphone.current !== track) return;
+      }
       if (roomRef.current !== room || microphone.current !== track) return;
       // On a phone the context may need a moment to start running: wait up to three seconds before asking for a tap.
       for (let waited = 0; context.state !== 'running' && waited < 6; waited += 1) { await new Promise(resolve => window.setTimeout(resolve, 500)); await context.resume().catch(() => {}); }
@@ -345,8 +354,9 @@ export function useLoungeAudio(roomId: string, hostId: string, onUtterance: (aud
   // A phone that has the microphone open plays everything in 'call' mode: far quieter than media, and no
   // volume setting or gain raises it. So the microphone is let go while the AI speaks and reopened afterwards.
   // The recording is paused during the AI's speech anyway; only interrupting the AI by voice is lost on a phone.
+  // A call the app put on the loudspeaker (speakerCall) keeps it: there the voice can cut the character off.
   const pauseMicrophoneForPlayback = useCallback(() => {
-    if (!isMobileDevice() || !microphone.current) return;
+    if (!isMobileDevice() || !microphone.current || speakerCall.current) return;
     pausedForPlayback.current = true; releaseMicrophone(true);
   }, [releaseMicrophone]);
   const resumeMicrophoneAfterPlayback = useCallback(async () => {

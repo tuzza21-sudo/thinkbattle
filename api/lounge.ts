@@ -23,7 +23,7 @@ import { loungeMessageVoiceEstimate, loungeMessageVoiceLimitSeconds, loungeMessa
 
 /** Where the voices of chat messages are kept (migration 20270107000000), under the member's own folder. */
 const loungeMessageVoiceBucket = 'lounge-message-voices';
-import { getLoungeHost, isLoungeWithdrawnHost, readLoungeModelJson, getLoungeTheme, readLoungeRoomBackground, isLoungeChatRoom, isLoungeCustomCharacterId, isLoungeHelpKind, loungeIsSolo, loungeSpokenText, loungePresentMembers, loungeTranscriptionHedgeMs, loungeSpeechLimits, loungeSpeechRequest, loungeSpeechStall, loungeElevenBusyWaitsMs, loungeElevenModel, loungeElevenBackupModel, loungeGeminiSpeech, loungeGeminiSpeechModel, loungeGeminiSpeechRequest, loungeDefaultSpeechEngine, loungeEngineVoice, loungeElevenSpeechRequest, loungeCallTogether, loungeTimeAway, loungeTimeAwayInstruction, loungeSceneBackgroundInstruction, loungeElevenPremadeVoice, loungeElevenStandIn, isLoungePremiumSpeech, loungePremiumSpeech, loungeSpeechAllowance, loungePremiumSpeechLimits, type LoungePremiumSpeechEngine, loungeTypecastSpeechRequest, createLoungePcmConverter, loungeFirstSpokenSentence, normalizeLoungeTopicBrief, type LoungeSpeechEngine, type LoungeTopicBrief, type LoungeTopicStudy, loungePhoneCallRules, loungeVoiceEmotionRule, loungeAfterCallRule, joinLoungeInnerVoice, splitLoungeInnerVoice, loungeInnerVoiceAt } from '../src/lib/lounge';
+import { getLoungeHost, isLoungeWithdrawnHost, loungeCallReplyCut, readLoungeModelJson, getLoungeTheme, readLoungeRoomBackground, isLoungeChatRoom, isLoungeCustomCharacterId, isLoungeHelpKind, loungeIsSolo, loungeSpokenText, loungePresentMembers, loungeTranscriptionHedgeMs, loungeSpeechLimits, loungeSpeechRequest, loungeSpeechStall, loungeElevenBusyWaitsMs, loungeElevenModel, loungeElevenBackupModel, loungeGeminiSpeech, loungeGeminiSpeechModel, loungeGeminiSpeechRequest, loungeDefaultSpeechEngine, loungeEngineVoice, loungeElevenSpeechRequest, loungeCallTogether, loungeTimeAway, loungeTimeAwayInstruction, loungeSceneBackgroundInstruction, loungeElevenPremadeVoice, loungeElevenStandIn, isLoungePremiumSpeech, loungePremiumSpeech, loungeSpeechAllowance, loungePremiumSpeechLimits, type LoungePremiumSpeechEngine, loungeTypecastSpeechRequest, createLoungePcmConverter, loungeFirstSpokenSentence, normalizeLoungeTopicBrief, type LoungeSpeechEngine, type LoungeTopicBrief, type LoungeTopicStudy, loungePhoneCallRules, loungeVoiceEmotionRule, loungeAfterCallRule, joinLoungeInnerVoice, splitLoungeInnerVoice, loungeInnerVoiceAt } from '../src/lib/lounge';
 import { loungeStudyInstructions, loungeStudySchema, readLoungeSearchSources, readLoungeStudy } from '../src/lib/loungeStudy';
 import { fetchLoungeFilmMaterials, isLoungeFilmTopic, limitedLoungeFilmStudy, loungeFilmAnalysisInstructions, loungeFilmCardsSchema, loungeFilmDiscoveryInstructions, readLoungeFilmCards } from '../src/lib/loungeFilmStudy';
 import { loungeTopicSuggestionInstructions, loungeTopicSuggestionSchema, readLoungeTopicSuggestions } from '../src/lib/loungeTopics';
@@ -1354,6 +1354,8 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
     // On a one-to-one call, whether the character placed it is read alongside the rest (a call answers fast).
     const calledRead = !chat && room.capacity === 1 && !room.space_id ? characterCalled() : Promise.resolve(false);
     // Enable the larger private-chat limit only after its database migration. Older databases keep accepting replies.
+    // The voice of a one-to-one room (a call): its reply is cut to loungeCallReplyChars at a sentence.
+    const callReplyCut = !chat && room.capacity === 1 && !room.space_id;
     const replyLimit = chat && room.capacity === 1 && !room.space_id && !room.guided_session && process.env.LOUNGE_EXTENDED_COMPANION_REPLIES === 'on' ? loungeCompanionReplyLimit : chat ? 1200 : room.capacity === 1 && !room.space_id ? 400 : 600; // a one-to-one voice reply is saved up to 400 characters (2026-11-19, by the owner; was 360)
     // A call (the voice of a one-to-one room) answers without the character's knowledge lookup, and its memories are
     // ranked by what was just said only when that ranking is already there; otherwise by importance, as before
@@ -2951,7 +2953,11 @@ photo_asked: 사용자의 가장 최근 발언이 캐릭터의 사진이나 지�
           flight.stage = () => turnStage;
           try {
             const early = (await textReady)?.trim();
-            const firstText = messenger && early ? await companionReply(early) : early?.slice(0, replyLimit);
+            const written = messenger && early ? await companionReply(early) : early?.slice(0, replyLimit);
+            // A one-to-one call says at most loungeCallReplyChars, to the last whole sentence (the first one is always kept, so
+            // the sentence already being spoken stays the start of it).
+            const firstText = written && callReplyCut ? loungeCallReplyCut(written) : written;
+            if (written && firstText !== written) console.info('[Lounge call] reply cut', JSON.stringify({ host: host.id, from: loungeSpokenText(written).length, to: loungeSpokenText(firstText!).length }));
             if (!firstText) { await reply; throw new LoungeUpstreamError('사회자 답변이 불완전하게 도착했어요. 잠시 뒤 다시 시도해 주세요.', 502, 'openai_invalid_response', true, 60); }
             const textAt = performance.now();
             const consultSaved = consult ? await saveConsult() : undefined;
@@ -3064,7 +3070,7 @@ photo_asked: 사용자의 가장 최근 발언이 캐릭터의 사진이나 지�
     const result = await readJson<ModelResult>(await openai('responses', JSON.stringify(modelRequest)), 'openai');
     const usage = modelUsageLog(result, { host: host.id, mode: solo ? 'solo' : 'group' }); if (usage) console.info('[Lounge model]', JSON.stringify(usage));
     const answer = parseHostAnswer(modelOutputText(result), result);
-    const text = answer.text.trim().slice(0, replyLimit);
+    const text = callReplyCut ? loungeCallReplyCut(answer.text.trim().slice(0, replyLimit)) : answer.text.trim().slice(0, replyLimit);
     const saveStarted = performance.now();
     const saved = await rpc<boolean>('finish_voice_lounge_host', { p_room: roomId, p_ticket: ticket, p_text: text, p_memory: answer.memory });
     if (!saved) return json({ skipped: true });

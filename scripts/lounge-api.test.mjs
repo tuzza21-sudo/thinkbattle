@@ -2089,7 +2089,8 @@ test('long moderator speech survives the former 25-second deadline and 3MB PCM c
   const originalSetTimeout = globalThis.setTimeout;
   const deadlines = [];
   globalThis.setTimeout = (callback, milliseconds, ...args) => { deadlines.push({ milliseconds }); return originalSetTimeout(callback, milliseconds, ...args); };
-  const text = '마지막 장면에서 서로 다른 선택을 하는 이유를 함께 이야기해 봐요. '.repeat(20).slice(0, 360);
+  // As long as a one-to-one call reply is spoken (loungeCallReplyChars); the audio itself is far longer than 25 seconds.
+  const text = '마지막 장면에서 서로 다른 선택을 하는 이유를 함께 이야기해 봐요. '.repeat(20).slice(0, lounge.loungeCallReplyChars - 1).trim();
   const spokenInputs = [];
   try {
     await run(async (url, init) => {
@@ -2103,7 +2104,7 @@ test('long moderator speech survives the former 25-second deadline and 3MB PCM c
         spokenInputs.push(JSON.parse(init.body).input);
         // Every sentence gets more than the former 25 seconds.
         assert.ok(deadlines.at(-1).milliseconds > 25_001, 'speech was given only 25 seconds');
-        return new Response(new ReadableStream({ start(controller) { for (let index = 0; index < 256; index++) controller.enqueue(new Uint8Array(16_384)); controller.close(); } }));
+        return new Response(new ReadableStream({ start(controller) { for (let index = 0; index < 200; index++) controller.enqueue(new Uint8Array(16_384)); controller.close(); } }));
       }
       throw new Error('Unexpected fetch');
     }, async () => {
@@ -2113,7 +2114,7 @@ test('long moderator speech survives the former 25-second deadline and 3MB PCM c
       assert.equal(events.some(event => event.type === 'error'), false);
       assert.deepEqual(spokenInputs, [text], 'the whole reply is spoken by one request');
       const bytes = events.filter(event => event.type === 'audio').reduce((size, event) => size + Buffer.from(event.audio, 'base64').length, 0);
-      assert.equal(bytes, 4_194_304, 'more than the former 3MB cap');
+      assert.equal(bytes, 3_276_800, 'more than the former 3MB cap');
     });
   } finally { globalThis.setTimeout = originalSetTimeout; }
 });
@@ -2630,7 +2631,7 @@ test('a character\'s reply shows its bracketed actions as actions and its inner 
   assert.equal(lounge.loungeSpokenText('(잔을 돌린다)\n좋아요.\n\n[속마음]\n들켰나.'), '좋아요.');
 });
 
-test('private chat keeps full expressive replies up to 3000 characters while a one-to-one voice keeps replies to 400 characters', async () => {
+test('private chat keeps full expressive replies up to 3000 characters while a one-to-one call says 200 characters to a sentence', async () => {
   const long = '오늘 이야기 정말 재밌었어요. '.repeat(90);
   const chat = await chatTurn({ voiceOn: false, replyText: long, host: plainLengthHost });
   assert.equal(chat.events[0].text, long.trimEnd());
@@ -2639,7 +2640,9 @@ test('private chat keeps full expressive replies up to 3000 characters while a o
   assert.match(expanded.events[0].text, /[.!?]$/);
   assert.match(chat.instructions, /말의 길이.*캐릭터의 호흡에 맡긴다/);
   const voice = await chatTurn({ voiceOn: true, replyText: long, host: plainLengthHost });
-  assert.equal(voice.events[0].text.length, 400, "a one-to-one voice reply is short (2026-11-18; 400 since 2026-11-19)");
+  // A one-to-one voice reply is short (2026-11-18; 400 since 2026-11-19; 200 to the last whole sentence since 2026-12-05).
+  assert.ok(voice.events[0].text.length <= 200 && voice.events[0].text.length > 150 && long.startsWith(voice.events[0].text), voice.events[0].text);
+  assert.match(voice.events[0].text, /요\.$/);
   assert.match(voice.instructions, /reply_medium=voice이면 목소리로 들리는 대화/);
   assert.match(voice.instructions, /말투·침묵·말의 내용으로 마음을 드러낸다/);
   assert.match(voice.instructions, /음성은 글보다 짧게 말한다: 한 번에 한두 문장/);
@@ -4437,6 +4440,46 @@ test('a voice reply starts speaking its first sentence while the rest is still b
   assert.equal(lounge.loungeFirstSpokenSentence('*웃는다* 응. 나도'), '응.');
   assert.equal(lounge.loungeFirstSpokenSentence('“음…'), undefined, 'not over until more text follows');
   assert.equal(lounge.loungeFirstSpokenSentence('응. *고개를 끄덕'), undefined, 'an open action is not read');
+});
+
+test('a call reply ends at the last whole sentence within 200 spoken characters', () => {
+  const long = '오늘 기사 마감이 겨우 끝났어요. 편집장이 마지막 문단을 세 번이나 고치라고 해서 진짜 머리가 터질 뻔했거든요. 그래도 마지막엔 제 원래 문장이 살아남았어요! 그쪽은 오늘 어땠어요? 아까 회의 간다더니 잘 끝났어요? 저는 지금 편의점 앞 벤치에 앉아서 캔커피 마시는 중인데, 바람이 꽤 차네요… 이따가 시간 되면 잠깐 더 얘기해요. 아, 그리고 지난번에 말한 그 책 있잖아요, 결국 샀어요.';
+  const cut = lounge.loungeCallReplyCut(long);
+  assert.ok(long.startsWith(cut) && cut.endsWith('얘기해요.'), cut);
+  assert.ok(lounge.loungeSpokenText(cut).length <= lounge.loungeCallReplyChars);
+  // An action does not count toward what is heard, and stays with its sentence.
+  assert.equal(lounge.loungeCallReplyCut(`*웃으며* ${long}`), `*웃으며* ${cut}`);
+  assert.equal(lounge.loungeCallReplyCut('짧은 답이에요. 괜찮죠?'), '짧은 답이에요. 괜찮죠?');
+  // One sentence longer than the limit is cut at a word.
+  const endless = Array.from({ length: 60 }, (_, index) => `단어${index}`).join(' ');
+  const word = lounge.loungeCallReplyCut(endless);
+  assert.ok(word.length <= 200 && endless.startsWith(word) && endless[word.length] === ' ', word);
+});
+
+test('a one-to-one call cuts a long reply before speaking and saves what was heard', async () => {
+  const sentences = ['오늘 기사 마감이 겨우 끝났어요.', '편집장이 마지막 문단을 세 번이나 고치라고 해서 진짜 머리가 터질 뻔했거든요.', '그래도 마지막엔 제 원래 문장이 살아남았어요!', '그쪽은 오늘 어땠어요?', '아까 회의 간다더니 잘 끝났어요?', '저는 지금 편의점 앞 벤치에 앉아서 캔커피 마시는 중인데, 바람이 꽤 차네요.', '이따가 시간 되면 잠깐 더 얘기해요.', '아, 그리고 지난번에 말한 그 책 있잖아요, 결국 샀어요.'];
+  const long = sentences.join(' '), expected = lounge.loungeCallReplyCut(long);
+  assert.notEqual(expected, long);
+  const json = JSON.stringify({ text: long }), split = json.indexOf('편집장') + 3;
+  const spoken = [], saved = [];
+  await run(async (url, init) => {
+    if (url.includes('/auth/')) return result({ id: 'user-1' });
+    if (url.includes('claim_voice_lounge_host')) return result('ticket');
+    if (url.includes('voice_lounge_rooms?')) return result([{ topic: '자유 대화', host_persona: 'jaeseok', memory: '', capacity: 1, ai_turns: 3 }]);
+    if (url.includes('voice_lounge_messages?') || url.includes('voice_lounge_members?') || url.includes('voice_lounge_relationships?') || url.includes('voice_lounge_memories')) return result([]);
+    if (url.endsWith('/responses') && isAfterReply(init)) return modelAnswer({ memory: '', events: [], memory_ops: [] });
+    if (url.endsWith('/responses')) return sse([...deltas(json, split), { type: 'response.completed', response: { status: 'completed' } }]);
+    if (url.endsWith('/audio/speech')) { spoken.push(JSON.parse(init.body).input); return new Response(new Uint8Array([1, 2, 3, 4])); }
+    if (url.includes('finish_voice_lounge_reply')) { saved.push(JSON.parse(init.body).p_text); return result(true); }
+    if (url.includes('save_voice_lounge')) return result(true);
+    throw new Error('Unexpected call ' + url);
+  }, async () => {
+    const response = await handler(request({ action: 'host', roomId, reason: 'followup', stream: true }));
+    const events = (await response.text()).trim().split('\n').map(line => JSON.parse(line));
+    assert.equal(events.find(event => event.type === 'host')?.text, expected, JSON.stringify(events.filter(event => event.type !== 'audio')));
+    assert.deepEqual(saved, [expected]);
+    assert.equal(spoken.join(' '), expected, 'nothing past the cut is spoken');
+  });
 });
 
 test('a one-shot reply from 윤지안 comes back as a WAV the browser can decode, and falls back to the OpenAI mp3', async () => {
