@@ -15,6 +15,10 @@ const reasonLabel: Record<string, string> = { sexual: '성적인 내용', violen
 // Member lookup for the lounge: who they are, which rooms they were in and with whom. Since 2026-12-02 (by the owner) a
 // conversation reads in full only when everyone in it is a beta tester; otherwise only the reported replies and the lines
 // around them (migration 20270130). The server writes every opened member and conversation to an access log.
+// 2026-12-05 (by the owner): before the official launch every conversation can be read. The screen shows what the
+// database returns: until 20270130 is applied the older functions give no fullView/scope and every conversation in full.
+const readsInFull = (fullView: boolean | undefined) => fullView !== false;
+const partialScope = (scope: LoungeAdminConversation['scope']) => scope === 'reported' || scope === 'none';
 export const LoungeAdminActivity = () => {
   const [query, setQuery] = useState('');
   const [users, setUsers] = useState<LoungeAdminUser[] | null>(null);
@@ -75,8 +79,8 @@ export const LoungeAdminActivity = () => {
         </form>
       </div>
       <p className="admin-lead">
-        회원을 열거나 대화를 열 때마다 열람자·시각·대상이 기록됩니다. 일반 회원의 대화는 신고된 답변과 그 앞뒤 대화만 볼 수 있고,
-        모든 참가자가 베타 테스터인 대화만 전체를 볼 수 있습니다.
+        회원을 열거나 대화를 열 때마다 열람자·시각·대상이 기록됩니다. 정식 서비스 전에는 모든 대화를 볼 수 있습니다.
+        조회 제한 SQL(20270130·20270131)을 적용하면 일반 회원의 대화는 신고된 답변과 그 앞뒤만, 테스터의 대화는 전체를 볼 수 있습니다.
       </p>
       {error && <div className="super-admin-notice error" role="alert">{error}</div>}
 
@@ -124,8 +128,8 @@ export const LoungeAdminActivity = () => {
                     {'\n'}이 회원의 발언 {room.messageCount}회{room.reportCount ? ` · 신고 ${room.reportCount}건` : ''}
                     {room.warnings ? ` · 경고 ${room.warnings}회${room.restrictionReason ? ` (${room.restrictionReason})` : ''}` : ''}
                   </p>
-                  {room.fullView || room.reportCount
-                    ? <button className="btn btn-secondary" style={{ padding: '.4rem .6rem' }} disabled={busy} onClick={() => void openConversation(room.roomId)}>{room.fullView ? '대화 보기 (테스터)' : '신고된 부분 보기'}</button>
+                  {readsInFull(room.fullView) || room.reportCount
+                    ? <button className="btn btn-secondary" style={{ padding: '.4rem .6rem' }} disabled={busy} onClick={() => void openConversation(room.roomId)}>{readsInFull(room.fullView) ? `대화 보기${activity.profile.tester ? ' (테스터)' : ''}` : '신고된 부분 보기'}</button>
                     : <p>신고가 없어 대화 내용은 볼 수 없습니다.</p>}
                 </article>
               ))}
@@ -149,7 +153,7 @@ export const LoungeAdminActivity = () => {
               <button className="icon-button" onClick={() => setConversation(null)} aria-label="닫기">×</button>
             </div>
             <section>
-              {conversation.scope !== 'tester' && <p>{conversation.scope === 'reported' ? '신고된 답변과 그 앞 6개·뒤 2개 메시지만 보입니다.' : '신고가 없어 대화 내용을 볼 수 없습니다.'}</p>}
+              {partialScope(conversation.scope) && <p>{conversation.scope === 'reported' ? '신고된 답변과 그 앞 6개·뒤 2개 메시지만 보입니다.' : '신고가 없어 대화 내용을 볼 수 없습니다.'}</p>}
               {(conversation.reports ?? []).map(report => (
                 <article key={`${report.messageId}-${report.createdAt}`}>
                   <strong>신고 · {reasonLabel[report.reason] ?? report.reason} · {when(report.createdAt)}{report.status !== 'open' ? ` · ${report.status}` : ''}</strong>
@@ -163,7 +167,7 @@ export const LoungeAdminActivity = () => {
                   <p>{message.text}</p>
                 </article>
               ))}
-              {conversation.scope === 'tester' && !conversation.messages.length && <p>저장된 발언이 없습니다.</p>}
+              {!partialScope(conversation.scope) && !conversation.messages.length && <p>저장된 발언이 없습니다.</p>}
             </section>
           </article>
         </div>
