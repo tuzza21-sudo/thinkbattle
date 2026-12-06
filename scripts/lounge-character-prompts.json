@@ -105,5 +105,21 @@
       "file": "host-mio-work-v1.webp",
       "prompt": "{{common}} The same strikingly beautiful Japanese woman, exactly the same face as the portrait, at work as a local-culture writer at a small morning market stall by a river in an old Japanese town: she leans in toward a basket of seasonal vegetables, holding out a small old voice recorder in one hand and a worn notebook with a pencil in the other, and has just turned her face to the camera with an amused, curious smile. Same beige shirt and navy jacket, bob tucked behind one ear. Soft morning light, steam from a food stall behind her. Nothing readable on any sign or paper."
     }
+  },
+  "influencer": {
+    "portrait": {
+      "file": "host-influencer-v1.webp",
+      "prompt": "{{common}} A strikingly beautiful, glamorous and magnetic fictional Korean woman aged thirty-two, about 168cm with a slender, elegant figure: sharp vivid almond eyes with a confident, slightly appraising look, defined brows, high cheekbones, luminous flawless skin, precise but understated makeup with a muted rose lip. Glossy, perfectly groomed dark-brown hair falling just past the shoulders in soft polished waves, one side tucked behind her ear to show a small sculptural gold earring. She wears a well-cut black tailored jacket over an ivory silk top with a soft neckline, no visible logos, a thin gold necklace. Her chin is lifted a little and one corner of her mouth is raised in a cool, knowing half-smile, as if she has already judged your outfit and is waiting to see whether you can talk back. Background: a rooftop lounge at blue hour with the city skyline softly out of focus in warm amber and blue bokeh. Soft flattering light with a gentle rim light on her hair. Elegant high-end fashion-magazine portrait quality, alluring and self-assured but tasteful, not provocative."
+    },
+    "full": {
+      "portrait": "host-influencer-v1.webp",
+      "file": "host-influencer-full-v1.webp",
+      "prompt": "{{common}} The same glamorous Korean woman, exactly the same face as the portrait, stands three-quarter length by the glass railing of a rooftop lounge at blue hour, the city lights behind her. The same black tailored jacket worn open over the ivory silk top, slim high-waisted black trousers and pointed heels, a small structured leather bag with no logo in one hand. Her weight is on one hip and her other hand touches her gold earring; she looks at the camera with a cool, amused half-smile, poised like she knows exactly where the light is. Soft flattering light, fashion-editorial quality, alluring and confident but tasteful."
+    },
+    "work": {
+      "portrait": "host-influencer-v1.webp",
+      "file": "host-influencer-work-v1.webp",
+      "prompt": "{{common}} The same glamorous Korean woman, exactly the same face as the portrait, at work directing a fashion shoot in a bright white photo studio: she leans over a laptop on a tall table beside a softbox light, pointing at a row of photo thumbnails on the screen with one perfectly manicured finger, a clothing rack with neatly hung jackets and a reflector behind her. Same black tailored jacket over the ivory silk top, sleeves pushed up a little, hair tucked behind one ear. She has just glanced up at the camera mid-sentence with a sharp, slightly amused look, as if about to say the light is wrong. Clean, bright, professional studio light. Nothing readable on any screen, sign or paper."
+    }
   }
 }

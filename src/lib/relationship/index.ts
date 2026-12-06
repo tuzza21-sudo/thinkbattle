@@ -11,6 +11,7 @@ import { teacherRelationship } from './configs/teacher.js';
 import { interpreterRelationship } from './configs/interpreter.js';
 import { explorerRelationship } from './configs/explorer.js';
 import { mioRelationship } from './configs/mio.js';
+import { influencerRelationship } from './configs/influencer.js';
 import { witRelationship } from './configs/wit.js';
 import { activeRelationshipEventTypes, relationshipEventCatalog } from './events.js';
 import type { RelationshipConfig } from './types.js';
@@ -24,7 +25,7 @@ export * from './templates.js';
 
 // Adding a character means adding a configuration here; the engine is unchanged.
 export const relationshipConfigs: Record<string, RelationshipConfig> = Object.fromEntries(
-  [seoyeonRelationship, witRelationship, auditorRelationship, closerRelationship, velvetKnifeRelationship, tricksterRelationship, diplomatRelationship, shamanRelationship, guideRelationship, pokerRelationship, teacherRelationship, interpreterRelationship, explorerRelationship, mioRelationship].map(config => [config.characterId, config]),
+  [seoyeonRelationship, witRelationship, auditorRelationship, closerRelationship, velvetKnifeRelationship, tricksterRelationship, diplomatRelationship, shamanRelationship, guideRelationship, pokerRelationship, teacherRelationship, interpreterRelationship, explorerRelationship, mioRelationship, influencerRelationship].map(config => [config.characterId, config]),
 );
 // Characters that members create get a configuration from their relationship type, registered when their data is read.
 const customConfigs = new Map<string, RelationshipConfig>();
