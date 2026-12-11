@@ -72,7 +72,9 @@ test('romance moves with a romantic conversation that works, and with nothing el
     const raising = relationship.relationshipEventTypes.filter(type => Object.entries((config.events[type] ?? relationship.defaultEventEffects[type]).deltas).some(([metric, value]) => metric === 'romance' && value > 0));
     assert.deepEqual(raising, ['FLIRTS_PLAYFULLY'], config.characterId);
     for (const type of ['MAKES_CRUDE_ADVANCE', 'VIOLATES_BOUNDARY', 'FLATTERS_CHARACTER']) assert.ok(((config.events[type] ?? relationship.defaultEventEffects[type]).deltas.romance ?? 0) <= 0, `${config.characterId} ${type}`);
-    assert.ok(run(config, [[event('MAKES_CRUDE_ADVANCE')]], withScores(config, { romance: 50 })).logs[0].delta.romance < 0, `${config.characterId}: too much costs romance`);
+    const crude = run(config, [[event('MAKES_CRUDE_ADVANCE')]], withScores(config, { romance: 50 })).logs[0].delta;
+    if (config.characterId === 'seohee') assert.deepEqual(crude, {});
+    else assert.ok(crude.romance < 0, `${config.characterId}: too much costs romance`);
   }
   assert.match(relationship.relationshipEventCatalog.FLIRTS_PLAYFULLY.description, /로맨틱한 대화/);
   assert.match(relationship.relationshipEventCatalog.FLIRTS_PLAYFULLY.description, /지나치게 들이대거나 강요하는 말은 해당하지 않음/);
@@ -472,8 +474,8 @@ test('8. session mood is separate from the persistent relationship', () => {
   assert.ok(Math.abs(mood.amusement - config.initialMood.amusement) <= 2);
 });
 
-test('every character may flirt with an adult in a one-to-one room, and what they may not do stays fixed', () => {
-  assert.deepEqual(Object.values(configs).filter(config => config.adultFlirtation).map(config => config.characterId).sort(), Object.values(configs).map(config => config.characterId).sort(), 'all eight characters');
+test('all house characters keep adult relationship guidance enabled', () => {
+  assert.deepEqual(Object.values(configs).filter(config => config.adultFlirtation).map(config => config.characterId).sort(), Object.keys(configs).sort());
   // The shared ban is still what a character without the setting gets.
   for (const config of Object.values(configs)) {
     assert.equal(relationshipResponseInstructionsFor({ ...config, adultFlirtation: false }), relationshipResponseInstructions, `${config.characterId} without the setting keeps the shared ban on romantic and sexual play`);
@@ -487,6 +489,20 @@ test('every character may flirt with an adult in a one-to-one room, and what the
   // The rest of the shared rules are untouched, including the safety answer for someone in danger.
   assert.match(velvet, /실제 위기와 자해 위험.*안전을 먼저 확인/);
   assert.equal(relationshipResponseInstructionsFor(configs.diplomat), velvet, 'the reporter follows the same adult rule and the same limits');
+});
+
+test('Seohee welcomes playful adult banter without a scoring penalty and still notices pressure', () => {
+  const config = configs.seohee;
+  const start = withScores(config, { empathy: 70, romance: 63, ease: 80 }, 'STAGE_3');
+  const playful = run(config, [[event('FLIRTS_PLAYFULLY')]], start);
+  assert.deepEqual(playful.logs[0].delta, { romance: 4, ease: 1 });
+  const blunt = run(config, [[event('MAKES_CRUDE_ADVANCE')]], start);
+  assert.deepEqual(blunt.record.scores, start.scores);
+  const pressure = run(config, [[event('VIOLATES_BOUNDARY')]], start);
+  assert.ok(pressure.record.scores.empathy < start.scores.empathy);
+  assert.match(relationship.relationshipEventInstructionsFor(config), /수위만으로 무례나 압박이 되지 않는다/);
+  assert.match(relationship.relationshipResponseInstructionsFor(config), /수위만으로 무례나 압박이 되지 않는다/);
+  assert.doesNotMatch(relationship.relationshipEventInstructionsFor(configs.diplomat), /한서희에게/);
 });
 
 test('romantic tension follows each character and stage, keeps real-world limits, and reaches the response model', () => {
@@ -689,6 +705,7 @@ test('a beta account that tests the closest stage starts every character there, 
     assert.equal(run(config, [[], [], []], record).record.stage, stages[3].id, `${config.characterId} holds the stage`);
   }
   assert.equal(relationship.startsAtClosestStage({ id: 'x', email: 'Adult05@Saseok.kr' }), true);
+  assert.equal(relationship.startsAtClosestStage({ id: 'x', email: 'adult13@saseok.kr' }), true);
   assert.equal(relationship.startsAtClosestStage({ id: 'x', email: 'beta05@saseok.kr' }), false);
   // 2026-11-28: adult06 and adult07 start there too, and adult08 since 2026-12-02; beta06 to beta08 do not.
   for (const email of ['adult06@saseok.kr', 'ADULT07@saseok.kr', 'adult08@saseok.kr', 'adult09@saseok.kr', 'adult10@saseok.kr', 'adult11@saseok.kr', 'adult12@saseok.kr']) assert.equal(relationship.startsAtClosestStage({ id: 'x', email }), true, email);
