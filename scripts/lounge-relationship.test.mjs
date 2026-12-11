@@ -21,8 +21,8 @@ function run(config, turns, start = createRelationship(config)) {
 }
 const withScores = (config, scores, stage) => ({ ...createRelationship(config), scores: { ...createRelationship(config).scores, ...scores }, ...(stage ? { stage } : {}) });
 
-const uniqueMetricOf = { closer: ['nerve', '배짱'], diplomat: ['banter', '티키타카'], auditor: ['candor', '솔직함'], trickster: ['mental', '멘탈'],
-  velvet: ['boldness', '대담함'], ina: ['banter', '티키타카'], jaeseok: ['viewpoint', '시선'], guide: ['pace', '발걸음'], shaman: ['banter', '기싸움'], poker: ['judgment', '맞수'], teacher: ['tension', '긴장감'], interpreter: ['clarity', '분명함'], explorer: ['rope', '자일'] };
+const uniqueMetricOf = { closer: ['nerve', '배짱'], diplomat: ['banter', '인정'], auditor: ['candor', '솔직함'], trickster: ['mental', '멘탈'],
+  velvet: ['boldness', '대담함'], ina: ['banter', '티키타카'], jaeseok: ['viewpoint', '시선'], guide: ['pace', '발걸음'], shaman: ['banter', '기싸움'], poker: ['judgment', '맞수'], teacher: ['tension', '긴장감'], interpreter: ['clarity', '분명함'], seohee: ['ease', '편안함'], explorer: ['rope', '자일'], soyul: ['pairing', '페어링'] };
 const retiredNow = ['PLAYS_ALONG', 'SHOWS_CURIOSITY', 'ASKS_GOOD_QUESTION', 'ANSWERS_DIRECTLY', 'CORRECTS_UNDERSTANDING', 'SHOWS_COMPOSURE', 'SHOWS_DECISIVENESS', 'ACKNOWLEDGES_OTHER_VIEW', 'REFRAMES_CONSTRUCTIVELY', 'MAKES_CREATIVE_JOKE'];
 const warm = [['SHARES_FEELING'], ['SHOWS_CARE'], [], ['REMEMBERS_DETAIL'], ['FLIRTS_PLAYFULLY'], [], ['KEEPS_PROMISE'], ['SHOWS_VULNERABILITY'], [], ['APPRECIATES_SINCERELY'], ['BUILDS_ON_INSIDE_JOKE'], []];
 const templated = () => relationship.relationshipTemplateIds.map(id => relationship.relationshipFromTemplate(id, { characterId: `c_${id}`, displayName: id, core: ['다정하다'], flirtation: true }));
@@ -43,7 +43,7 @@ test('every shipped character is scored on three metrics (empathy, romance and o
     assert.deepEqual([configs[id].uniqueMetrics[0].id, configs[id].uniqueMetrics[0].name], [metric, name], id);
   }
   assert.equal(createRelationship(configs.velvet).scores.boldness, 40);
-  assert.equal(createRelationship(configs.diplomat).scores.empathy, 55, 'three years of friendship');
+  assert.equal(createRelationship(configs.diplomat).scores.empathy, 35, 'a new acquaintance, without years of assumed friendship');
   // Interest, respect, comfort, openness and trust are gone.
   for (const config of Object.values(configs)) for (const metric of ['interest', 'respect', 'comfort', 'openness', 'trust']) assert.equal(metric in createRelationship(config).scores, false, `${config.characterId} ${metric}`);
 });
@@ -58,7 +58,7 @@ test('2. the same event produces different deltas for each character', () => {
   assert.notDeepEqual(run(configs.ina, [[event('MAKES_WITTY_RESPONSE')]]).logs[0].delta, run(configs.diplomat, [[event('MAKES_WITTY_RESPONSE')]]).logs[0].delta);
   const boundary = run(configs.velvet, [[event('VIOLATES_BOUNDARY')]]).logs[0].delta;
   assert.deepEqual(boundary, { empathy: -12, romance: -8 }, 'severe loss is limited only by the current score');
-  assert.deepEqual(run(configs.diplomat, [[event('MAKES_WITTY_RESPONSE')]]).logs[0].delta, { banter: 4 });
+  assert.deepEqual(run(configs.diplomat, [[event('MAKES_WITTY_RESPONSE')]]).logs[0].delta, { banter: 2 });
   assert.deepEqual(run(configs.closer, [[event('MAKES_WITTY_RESPONSE')]]).logs[0].delta, {}, 'a joke is no help with a man who is won by nerve');
 });
 
@@ -67,7 +67,9 @@ test('romance moves with a romantic conversation that works, and with nothing el
     const raising = relationship.relationshipEventTypes.filter(type => Object.entries((config.events[type] ?? relationship.defaultEventEffects[type]).deltas).some(([metric, value]) => metric === 'romance' && value > 0));
     assert.deepEqual(raising, ['FLIRTS_PLAYFULLY'], config.characterId);
     for (const type of ['MAKES_CRUDE_ADVANCE', 'VIOLATES_BOUNDARY', 'FLATTERS_CHARACTER']) assert.ok(((config.events[type] ?? relationship.defaultEventEffects[type]).deltas.romance ?? 0) <= 0, `${config.characterId} ${type}`);
-    assert.ok(run(config, [[event('MAKES_CRUDE_ADVANCE')]], withScores(config, { romance: 50 })).logs[0].delta.romance < 0, `${config.characterId}: too much costs romance`);
+    const crude = run(config, [[event('MAKES_CRUDE_ADVANCE')]], withScores(config, { romance: 50 })).logs[0].delta;
+    if (config.characterId === 'seohee') assert.deepEqual(crude, {});
+    else assert.ok(crude.romance < 0, `${config.characterId}: too much costs romance`);
   }
   assert.match(relationship.relationshipEventCatalog.FLIRTS_PLAYFULLY.description, /로맨틱한 대화/);
   assert.match(relationship.relationshipEventCatalog.FLIRTS_PLAYFULLY.description, /지나치게 들이대거나 강요하는 말은 해당하지 않음/);
@@ -265,7 +267,8 @@ test('each character grows by its own metric, and the situations that fit it hav
     assert.ok(relationship.relationshipEventLabels[type].length > 0, type);
   }
   assert.deepEqual(delta('diplomat', 'PLANS_TOGETHER'), {});
-  for (const id of ['shaman', 'diplomat']) assert.deepEqual(configs[id].stages.map(stage => relationshipPromptContext({ ...createRelationship(configs[id]), stage: stage.id }, configs[id], initialMood(configs[id])).speech_level), configs[id].stages.map(() => 'casual'));
+  assert.deepEqual(configs.shaman.stages.map(stage => relationshipPromptContext({ ...createRelationship(configs.shaman), stage: stage.id }, configs.shaman, initialMood(configs.shaman)).speech_level), configs.shaman.stages.map(() => 'casual'));
+  assert.deepEqual(configs.diplomat.stages.map(stage => relationshipPromptContext({ ...createRelationship(configs.diplomat), stage: stage.id }, configs.diplomat, initialMood(configs.diplomat)).speech_level), ['polite', 'polite', 'casual', 'casual']);
   assert.equal(configs.trickster.casualFromStart, true);
 });
 
@@ -379,7 +382,7 @@ test('pace: closeness comes from what is said, not from talking; the second stag
   const own = {
     closer: [['NEGOTIATES_BOLDLY'], ['CALLS_BLUFF'], [], ['STANDS_GROUND'], ['FLIRTS_PLAYFULLY'], [], ['SHARES_FEELING'], ['RAISES_STAKES'], [], ['SHOWS_CARE'], ['CHALLENGES_CHARACTER'], []],
     velvet: [['STANDS_GROUND'], ['MAKES_BOLD_MOVE'], [], ['FLIRTS_PLAYFULLY'], ['CHALLENGES_CHARACTER'], ['KEEPS_PROMISE'], [], ['SHARES_FEELING'], ['APPRECIATES_SINCERELY'], ['FLIRTS_PLAYFULLY']],
-    diplomat: [['MAKES_WITTY_RESPONSE'], ['TAKES_JOKE_WELL'], ['FLIRTS_PLAYFULLY'], [], ['BUILDS_ON_INSIDE_JOKE'], ['REMEMBERS_DETAIL'], [], ['CREATES_RUNNING_JOKE'], ['SHARES_FEELING'], ['FLIRTS_PLAYFULLY']],
+    diplomat: [['FOLLOWS_THROUGH'], ['KEEPS_PROMISE'], ['FLIRTS_PLAYFULLY'], [], ['BOUNCES_BACK'], ['REMEMBERS_DETAIL'], [], ['CHALLENGES_CHARACTER'], ['SHARES_FEELING'], ['FLIRTS_PLAYFULLY']],
     trickster: [['BOUNCES_BACK'], ['STANDS_GROUND'], [], ['TAKES_JOKE_WELL'], ['CALLS_BLUFF'], ['SHARES_FEELING'], [], ['FLIRTS_PLAYFULLY'], ['SHOWS_CARE'], ['FLIRTS_PLAYFULLY']],
     ina: [['MAKES_WITTY_RESPONSE'], ['CALLS_BLUFF'], [], ['BUILDS_ON_INSIDE_JOKE'], ['FLIRTS_PLAYFULLY'], ['CREATES_RUNNING_JOKE'], [], ['SHARES_FEELING'], ['TAKES_JOKE_WELL'], ['FLIRTS_PLAYFULLY']],
     jaeseok: [['SHARES_VIEW'], ['CALLS_BLUFF'], [], ['SHARES_FEELING'], ['APPRECIATES_SINCERELY'], ['FLIRTS_PLAYFULLY'], [], ['BUILDS_ON_INSIDE_JOKE'], ['MAKES_CHARACTER_ADMIT'], ['FLIRTS_PLAYFULLY']],
@@ -400,7 +403,7 @@ test('one-to-one speech starts polite for everyone; every character that turns c
   }
   assert.equal(fromTemplates.filter(config => config.casualFromStage).length, 4, 'every template turns casual too');
   assert.deepEqual(Object.values(configs).filter(config => !config.casualFromStage && !config.casualFromStart).map(config => config.characterId), ['auditor', 'closer', 'velvet', 'poker', 'teacher', 'interpreter'], 'the characters whose sheets keep polite speech');
-  // 윤지안 and the member are friends of three years: 반말 from the start (2026-11-02), checked in her own test.
+  // Existing story-specific speech agreements are handled separately from a new relationship's default.
   for (const config of Object.values(configs).filter(item => !item.casualFromStart)) {
     assert.equal(relationshipPromptContext(createRelationship(config), config, initialMood(config)).speech_level, 'polite', `${config.characterId} starts polite`);
     const stageIds = config.stages.filter(stage => stage.enabled !== false).map(stage => stage.id);
@@ -466,8 +469,8 @@ test('8. session mood is separate from the persistent relationship', () => {
   assert.ok(Math.abs(mood.amusement - config.initialMood.amusement) <= 2);
 });
 
-test('every character may flirt with an adult in a one-to-one room, and what they may not do stays fixed', () => {
-  assert.deepEqual(Object.values(configs).filter(config => config.adultFlirtation).map(config => config.characterId).sort(), Object.values(configs).map(config => config.characterId).sort(), 'all eight characters');
+test('all house characters keep adult relationship guidance enabled', () => {
+  assert.deepEqual(Object.values(configs).filter(config => config.adultFlirtation).map(config => config.characterId).sort(), Object.keys(configs).sort());
   // The shared ban is still what a character without the setting gets.
   for (const config of Object.values(configs)) {
     assert.equal(relationshipResponseInstructionsFor({ ...config, adultFlirtation: false }), relationshipResponseInstructions, `${config.characterId} without the setting keeps the shared ban on romantic and sexual play`);
@@ -481,6 +484,20 @@ test('every character may flirt with an adult in a one-to-one room, and what the
   // The rest of the shared rules are untouched, including the safety answer for someone in danger.
   assert.match(velvet, /실제 위기와 자해 위험.*안전을 먼저 확인/);
   assert.equal(relationshipResponseInstructionsFor(configs.diplomat), velvet, 'the reporter follows the same adult rule and the same limits');
+});
+
+test('Seohee welcomes playful adult banter without a scoring penalty and still notices pressure', () => {
+  const config = configs.seohee;
+  const start = withScores(config, { empathy: 70, romance: 63, ease: 80 }, 'STAGE_3');
+  const playful = run(config, [[event('FLIRTS_PLAYFULLY')]], start);
+  assert.deepEqual(playful.logs[0].delta, { romance: 4, ease: 1 });
+  const blunt = run(config, [[event('MAKES_CRUDE_ADVANCE')]], start);
+  assert.deepEqual(blunt.record.scores, start.scores);
+  const pressure = run(config, [[event('VIOLATES_BOUNDARY')]], start);
+  assert.ok(pressure.record.scores.empathy < start.scores.empathy);
+  assert.match(relationship.relationshipEventInstructionsFor(config), /수위만으로 무례나 압박이 되지 않는다/);
+  assert.match(relationship.relationshipResponseInstructionsFor(config), /수위만으로 무례나 압박이 되지 않는다/);
+  assert.doesNotMatch(relationship.relationshipEventInstructionsFor(configs.diplomat), /한서희에게/);
 });
 
 test('romantic tension follows each character and stage, keeps real-world limits, and reaches the response model', () => {
@@ -683,6 +700,7 @@ test('a beta account that tests the closest stage starts every character there, 
     assert.equal(run(config, [[], [], []], record).record.stage, stages[3].id, `${config.characterId} holds the stage`);
   }
   assert.equal(relationship.startsAtClosestStage({ id: 'x', email: 'Adult05@Saseok.kr' }), true);
+  assert.equal(relationship.startsAtClosestStage({ id: 'x', email: 'adult13@saseok.kr' }), true);
   assert.equal(relationship.startsAtClosestStage({ id: 'x', email: 'beta05@saseok.kr' }), false);
   assert.equal(relationship.startsAtClosestStage({ id: 'abc', email: 'other@example.com' }, { LOUNGE_CLOSEST_START_USERS: 'ABC, nobody@x.y' }), true, 'more accounts by the environment');
   assert.equal(relationship.startsAtClosestStage(undefined), false);
