@@ -1281,6 +1281,24 @@
 /* 영어 수업 학습 보드 (2026-11-26): the day's progress and the task card above the composer, the feedback under the
    member's words, and the learning board's list with its marks, importance and difficulty. */
 .lounge-lesson-bar { flex-direction:column; align-items:stretch; gap:8px; }
+.lounge-lesson-modes { display:flex; gap:6px; }
+.lounge-lesson-modes button { display:inline-flex; align-items:center; gap:5px; min-height:32px; padding:0 12px; border:1px solid #ffffff33; border-radius:999px; background:#0f1d2ccc; color:#f3f7ff; font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; }
+.lounge-lesson-modes button.active { border-color:#8fd3ff; background:#8fd3ff22; color:#bfe6ff; }
+.lounge-lesson-modes button:disabled { opacity:.45; cursor:default; }
+.lounge-lesson-skim-launch { display:grid; gap:6px; margin-bottom:10px; padding:12px; border:1px solid #8fd3ff44; border-radius:12px; background:#8fd3ff0f; }
+.lounge-lesson-skim-launch button.primary { justify-self:start; display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:0 14px; border:1px solid #8fd3ff88; border-radius:999px; background:#1f3b5a; color:#f3f7ff; font:inherit; font-size:13.5px; font-weight:700; cursor:pointer; }
+.lounge-lesson-skim-launch small { font-size:12px; opacity:.78; line-height:1.5; word-break:keep-all; }
+.lounge-lesson-skim { display:grid; gap:12px; }
+.lounge-lesson-skim header { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.lounge-lesson-skim-card { display:grid; gap:8px; min-height:140px; place-content:center; padding:22px 16px; border:1px solid #ffffff2b; border-radius:16px; background:#0000002e; text-align:center; }
+.lounge-lesson-skim-word { margin:0; font-size:22px; font-weight:700; letter-spacing:.01em; }
+.lounge-lesson-skim-card p { margin:0; font-size:13.5px; line-height:1.55; text-align:left; }
+.lounge-lesson-skim-card p > span:first-child { display:inline-block; min-width:34px; margin-right:6px; font-size:11px; font-weight:700; opacity:.7; }
+.lounge-lesson-skim-example { margin-top:4px; padding-top:8px; border-top:1px solid #ffffff18; }
+.lounge-lesson-skim-actions { justify-content:center; flex-wrap:wrap; }
+.lounge-lesson-skim-actions button.danger { border-color:#ffab9a8c; color:#ffe2da; background:#3a1c16; }
+.lounge-lesson-skim button.ghost { justify-self:start; padding:0; border:0; background:none; color:#fff5e8aa; font:inherit; font-size:12.5px; text-decoration:underline; cursor:pointer; }
+.lounge-lesson-skim.done { place-items:start; }
 .lounge-lesson-head { display:flex; align-items:center; gap:8px; color:#f3f7ff; text-shadow:0 1px 3px #000c; }
 .lounge-lesson-progress { display:flex; align-items:center; gap:8px; flex:1; min-width:0; font-size:13px; }
 .lounge-lesson-progress i { flex:1; max-width:160px; height:6px; border-radius:999px; background:#ffffff2e; overflow:hidden; }

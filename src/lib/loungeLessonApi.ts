@@ -1,6 +1,6 @@
 import { supabase } from './supabase';
-import { loungeLessonLevel, loungeLessonPurposeColumn, parseLoungeLessonWords, readLoungeLessonProfile, type LoungeLessonItem, type LoungeLessonLevel, type LoungeLessonProfile } from './loungeLesson';
-import { requestLoungeLessonEnrich, requestLoungeLessonGoal, requestLoungeLessonSituation, requestLoungeLessonSituationEdit } from './loungeApi';
+import { loungeLessonLevel, loungeLessonPurposeColumn, parseLoungeLessonWords, readLoungeLessonProfile, type LoungeLessonItem, type LoungeLessonLevel, type LoungeLessonMode, type LoungeLessonProfile, type LoungeLessonSkimVerdict } from './loungeLesson';
+import { requestLoungeLessonEnrich, requestLoungeLessonGoal, requestLoungeLessonMode, requestLoungeLessonSituation, requestLoungeLessonSituationEdit, requestLoungeLessonSkim } from './loungeApi';
 
 /** A correction from a lesson (lounge_english_attempts): what the member said and how it reads better. */
 export type LoungeLessonNote = { id: number; said: string; better: string; polished: string; why: string; verdict: string; created_at: string; item_id: string | null;
@@ -147,4 +147,14 @@ export async function loadLoungeLessonAttempts(roomId: string): Promise<LoungeLe
 /** Importance, difficulty and a situation for the expressions that have none yet; how many were filled in. */
 export async function enrichLoungeLessonBook(roomId: string) {
   return (await requestLoungeLessonEnrich(roomId)).updated ?? 0;
+}
+
+/** Start or switch today's lesson to 진도 / 복습. */
+export async function startLoungeLessonMode(roomId: string, mode: LoungeLessonMode) {
+  return requestLoungeLessonMode(roomId, mode);
+}
+
+/** Save 지난 표현 훑기 taps and queue 헷갈림·모름 for review. */
+export async function submitLoungeLessonSkim(roomId: string, verdicts: Array<{ id: string; verdict: LoungeLessonSkimVerdict }>) {
+  return requestLoungeLessonSkim(roomId, verdicts);
 }

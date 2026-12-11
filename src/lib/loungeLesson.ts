@@ -227,6 +227,14 @@ export const loungeLessonHintText = '힌트 주세요';
 export const loungeLessonSkipText = '이건 다음에 할게요. 넘어갈게요.';
 /** 계속 학습 (2026-11-27, by the owner): the day's expressions are done and the member wants another round. */
 export const loungeLessonMoreText = '표현 더 연습할게요.';
+/** Review recognize / board skim (2026-12-11): fixed words so the grader is not called. */
+export const loungeLessonKnownText = '알고 있어요.';
+export const loungeLessonUnsureText = '헷갈려요.';
+export const loungeLessonUnknownText = '모르겠어요.';
+export type LoungeLessonSkimVerdict = 'known' | 'unsure' | 'unknown' | 'delete';
+/** Example sentence for the board / skim detail (member situation or enrich). */
+export const loungeLessonExampleOf = (item: Pick<LoungeLessonItem, 'example'>) =>
+  typeof item.example === 'string' ? item.example.replace(/\s+/g, ' ').trim() : '';
 
 /** The labels of the learning board: an expression's importance, and the two corrections of the member's goal. */
 export const loungeLessonImportance = [
@@ -392,12 +400,24 @@ export const loungeLessonPackEntry = (id?: string | null) => loungeLessonPack.fi
 
 // ── A day's lesson ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** How many expressions one day's lesson takes: new ones first, then one or two reviews (2026-11-27). */
-export const loungeLessonSize = { total: 6, reviews: 2, kept: 3 } as const;
-/** Each 계속 학습 adds a round of three (one review at most); a day takes at most thirty expressions. */
-export const loungeLessonMore = { round: 3, reviews: 1, dayMax: 30 } as const;
-/** The way a day is planned; a day planned the older way (reviews first) is planned again for what is left of it. */
-export const loungeLessonPlanOrder = 2;
+/** How many expressions one day's lesson takes (2026-12-11: learn and review are separate sessions of six). */
+export const loungeLessonSize = { total: 6, reviews: 6, kept: 3, skim: 15 } as const;
+/** Each 계속 학습 adds a round of three; a day takes at most thirty expressions. */
+export const loungeLessonMore = { round: 3, reviews: 3, dayMax: 30 } as const;
+/**
+ * The way a day is planned (2026-12-11): learn = six never-practised by priority; review = skim picks + due ones.
+ * Older mixed plans (order &lt; 3) are planned again.
+ */
+export const loungeLessonPlanOrder = 3;
+/** 진도 = new expressions only; 복습 = past ones (board skim + due). */
+export type LoungeLessonMode = 'learn' | 'review';
+/**
+ * Review task kind from memory stage (2026-12-11): one light recognize gate while not yet said alone,
+ * then produce (say it). Not proportional to review count; stage 1 and 2 share recognize.
+ */
+export type LoungeLessonReviewKind = 'recognize' | 'produce';
+export const loungeLessonReviewKind = (stage: number): LoungeLessonReviewKind =>
+  Math.max(0, Math.min(5, Math.round(stage))) < 3 ? 'recognize' : 'produce';
 
 export type LoungeLessonState = {
   kind: 'lesson'; day: string; phase: 'warmup' | 'drill' | 'free';
@@ -408,6 +428,13 @@ export type LoungeLessonState = {
   since?: string;
   /** loungeLessonPlanOrder when the day was planned. */
   order?: number;
+  /** 진도 or 복습 for this day's queue (2026-12-11). */
+  mode?: LoungeLessonMode;
+  /**
+   * From the board's 지난 표현 훑기: 헷갈림·모름 ids waiting for today's review session
+   * (kept even before the review queue is planned).
+   */
+  skim?: string[];
   /** A sentence of the member's, put the way a native would say it, that they are saying again before the lesson goes on. */
   polish?: LoungeLessonPolish;
 };
@@ -420,11 +447,13 @@ export function readLoungeLessonState(value: unknown): LoungeLessonState | undef
   const current = state.current && typeof state.current.id === 'string' ? {
     id: state.current.id, hints: Math.max(0, Math.min(3, Number(state.current.hints) || 0)), tries: Math.max(0, Number(state.current.tries) || 0),
     ...(state.current.given ? { given: true } : {}), ...(state.current.retell ? { retell: true } : {}) } : undefined;
+  const mode = state.mode === 'review' || state.mode === 'learn' ? state.mode : undefined;
   return {
     kind: 'lesson', day: state.day, phase: state.phase === 'drill' || state.phase === 'free' ? state.phase : 'warmup',
     queue: strings(state.queue), done: Array.isArray(state.done) ? state.done.filter(item => item && typeof item.id === 'string').slice(0, 40) : [],
     ...(current ? { current } : {}), kept: Math.max(0, Number(state.kept) || 0), turns: Math.max(0, Number(state.turns) || 0),
     ...(typeof state.since === 'string' ? { since: state.since } : {}), ...(typeof state.order === 'number' ? { order: state.order } : {}),
+    ...(mode ? { mode } : {}), ...(strings(state.skim).length ? { skim: strings(state.skim).slice(0, loungeLessonSize.skim) } : {}),
     ...(state.polish && typeof state.polish.say === 'string' && state.polish.say ? { polish: { say: state.polish.say.slice(0, 300), from: String(state.polish.from ?? '').slice(0, 600), tries: Math.max(0, Number(state.polish.tries) || 0) } } : {}),
   };
 }
@@ -456,37 +485,74 @@ const madeForNow = (items: readonly LoungeLessonItem[], now: Date) => items
   .sort(older);
 /** The expressions the member marked to learn first (the learning board), in that order: all of them come before the day's others. */
 const focused = (items: readonly LoungeLessonItem[]) => items.filter(item => item.focus && item.stage < 5).sort((a, b) => lessonOrder(a, b) || older(a, b));
+const reviewAt = (item: LoungeLessonItem, now: Date) => item.next_review_at ? Date.parse(item.next_review_at) : now.getTime();
+const dueForReview = (item: LoungeLessonItem, now: Date) => item.stage < 5 && loungeLessonStudied(item) && reviewAt(item, now) <= now.getTime();
+const uniqueItems = (list: readonly LoungeLessonItem[]) => {
+  const seen = new Set<string>();
+  return list.filter(item => { if (seen.has(item.id)) return false; seen.add(item.id); return true; });
+};
 /**
- * A new day's lesson (2026-11-27, by the owner): the marked ones, then the member's expressions not practised yet (the
- * more important first, then the easier level, then the older; the tutor's own only after the member's), then one or
- * two practised ones that are not theirs yet, the one due longest first. One already theirs is never asked. `reviews`
- * are the ids of those reviews (the caller puts the tutor's added expressions before them); `pack` is how many of the
- * tutor's own expressions to add.
+ * A day's lesson (2026-12-11): `learn` = six never-practised (goal/situation fresh, ★, then priority); `review` = board skim
+ * picks first, then due ones. One already theirs is never asked.
  */
-export function planLoungeLesson(items: readonly LoungeLessonItem[], now: Date, size: number = loungeLessonSize.total, reviewsMax: number = loungeLessonSize.reviews) {
-  // What was just written for the member's situation or goal comes before even the marked ones (2026-12-01).
-  const first = [...new Set([...madeForNow(items, now), ...focused(items)])].slice(0, 12);
-  const reviewAt = (item: LoungeLessonItem) => item.next_review_at ? Date.parse(item.next_review_at) : now.getTime();
-  // Only the ones whose review day has come (2026-11-27, by the owner: one practised yesterday is not asked today).
-  const reviews = items.filter(item => !first.includes(item) && item.stage < 5 && loungeLessonStudied(item) && reviewAt(item) <= now.getTime())
-    .sort((a, b) => reviewAt(a) - reviewAt(b) || lessonOrder(a, b) || older(a, b))
-    .slice(0, Math.max(0, Math.min(reviewsMax, size - first.length)));
-  const fresh = items.filter(item => !first.includes(item) && !loungeLessonStudied(item))
+export function planLoungeLesson(
+  items: readonly LoungeLessonItem[],
+  now: Date,
+  size: number = loungeLessonSize.total,
+  reviewsMax: number = loungeLessonSize.reviews,
+  options?: { mode?: LoungeLessonMode; skim?: readonly string[] },
+) {
+  const mode: LoungeLessonMode = options?.mode === 'review' ? 'review' : 'learn';
+  if (mode === 'review') {
+    const byId = new Map(items.map(item => [item.id, item]));
+    const skim = [...new Set(options?.skim ?? [])].map(id => byId.get(id)).filter((item): item is LoungeLessonItem => Boolean(item && item.stage < 5 && loungeLessonStudied(item)));
+    const skimIds = new Set(skim.map(item => item.id));
+    const due = items.filter(item => !skimIds.has(item.id) && dueForReview(item, now))
+      .sort((a, b) => reviewAt(a, now) - reviewAt(b, now) || lessonOrder(a, b) || older(a, b));
+    const picked = [...skim, ...due].slice(0, Math.max(0, Math.min(size, reviewsMax)));
+    const queue = picked.map(item => item.id);
+    return { queue, reviews: queue, pack: 0, mode };
+  }
+  const lead = uniqueItems([...madeForNow(items, now), ...focused(items).filter(item => !loungeLessonStudied(item))]).slice(0, size);
+  const taken = new Set(lead.map(item => item.id));
+  const fresh = items.filter(item => !taken.has(item.id) && !loungeLessonStudied(item))
     .sort((a, b) => Number(a.source === 'tutor') - Number(b.source === 'tutor') || lessonOrder(a, b) || sourceRank[a.source] - sourceRank[b.source] || older(a, b))
-    .slice(0, Math.max(0, size - first.length - reviews.length));
-  const queue = [...first, ...fresh, ...reviews].map(item => item.id);
-  return { queue, reviews: reviews.map(item => item.id), pack: Math.max(0, size - queue.length) };
+    .slice(0, Math.max(0, size - lead.length));
+  const queue = [...lead, ...fresh].map(item => item.id);
+  return { queue, reviews: [] as string[], pack: Math.max(0, size - queue.length), mode };
 }
 /**
- * Another round after the day's expressions (계속 학습, 2026-11-27, by the owner): planned the same way from what the day
- * has not taken yet, three at a time, until the day has thirty. Empty when the day is full.
+ * Another round after the day's expressions (계속 학습): same mode as the day, three at a time, until thirty.
  */
 export function planLoungeLessonMore(items: readonly LoungeLessonItem[], stateValue: unknown, now: Date) {
   const state = readLoungeLessonState(stateValue);
   const taken = new Set([...(state?.queue ?? []), ...(state?.done ?? []).map(done => done.id), ...(state?.current ? [state.current.id] : [])]);
   const size = Math.max(0, Math.min(loungeLessonMore.round, loungeLessonMore.dayMax - taken.size));
-  if (!size) return { queue: [] as string[], reviews: [] as string[], pack: 0 };
-  return planLoungeLesson(items.filter(item => !taken.has(item.id)), now, size, loungeLessonMore.reviews);
+  if (!size) return { queue: [] as string[], reviews: [] as string[], pack: 0, mode: (state?.mode ?? 'learn') as LoungeLessonMode };
+  const leftSkim = (state?.skim ?? []).filter(id => !taken.has(id));
+  return planLoungeLesson(items.filter(item => !taken.has(item.id)), now, size, loungeLessonMore.reviews, { mode: state?.mode ?? 'learn', skim: leftSkim });
+}
+/**
+ * Cards for the board's 지난 표현 훑기: practised, not yet 내 것, due first then older, at most skim size.
+ */
+export function planLoungeLessonSkim(items: readonly LoungeLessonItem[], now: Date, size: number = loungeLessonSize.skim) {
+  return items.filter(item => item.stage < 5 && loungeLessonStudied(item))
+    .sort((a, b) => Number(dueForReview(b, now)) - Number(dueForReview(a, now)) || reviewAt(a, now) - reviewAt(b, now) || older(a, b))
+    .slice(0, Math.max(0, size));
+}
+/**
+ * 알고 있음 on the skim board (2026-12-11): mark 내 것, drop from future review (no next_review), clear ★.
+ */
+export function applyLoungeLessonSkimKnown(item: LoungeLessonItem, now: Date): Pick<LoungeLessonItem, 'stage' | 'days' | 'next_review_at' | 'focus' | 'attempts'> {
+  const day = loungeLessonDay(now);
+  const days = [...new Set([...(item.days ?? []), day])].slice(-6);
+  return { stage: 5, days, next_review_at: null, focus: false, attempts: (item.attempts ?? 0) + 1 };
+}
+/** 헷갈림·모름: bring it back soon and keep it out of 내 것 progress. */
+export function applyLoungeLessonSkimWeak(item: LoungeLessonItem, now: Date): Pick<LoungeLessonItem, 'stage' | 'next_review_at' | 'attempts'> {
+  const stage = Math.max(1, Math.min(2, item.stage | 0) || 1);
+  const next = new Date(now.getTime() + loungeLessonRetryDays * 86_400_000);
+  return { stage, next_review_at: next.toISOString(), attempts: (item.attempts ?? 0) + 1 };
 }
 /** The tutor's expressions of the member's level the member does not have yet, in order (the tutor's own and the shared ones). */
 export const loungeLessonPackFor = (level: LoungeLessonLevel, items: readonly LoungeLessonItem[], count: number, tutor?: string) => {
@@ -609,7 +675,10 @@ export function loungeLessonSaidIt(said: string, say: string, from: string) {
  * answer was given it is "given". Not said: a hint more (meaning, then the first word, then the answer). A question or
  * small talk is answered first and the task waits; "skip" moves on, "stop" ends the drill for free talk.
  */
-export function advanceLoungeLesson(input: { state?: LoungeLessonState; items: readonly LoungeLessonItem[]; plan: string[]; now: Date; said: string; grade?: LoungeLessonGrade; opening?: boolean; /** 계속 학습: another round, after the day's queue. */ more?: readonly string[] }): LoungeLessonTurn {
+export function advanceLoungeLesson(input: { state?: LoungeLessonState; items: readonly LoungeLessonItem[]; plan: string[]; now: Date; said: string; grade?: LoungeLessonGrade; opening?: boolean; /** 계속 학습: another round, after the day's queue. */ more?: readonly string[];
+  /** 진도/복습 when a new day (or a replan) starts; kept on the state afterwards. */ mode?: LoungeLessonMode;
+  /** Board skim ids (헷갈림·모름) carried into a review day. */ skim?: readonly string[];
+}): LoungeLessonTurn {
   const pending = input.state?.day === loungeLessonDay(input.now) ? input.state.polish : undefined;
   if (pending && !input.opening) {
     const state: LoungeLessonState = { ...input.state!, done: [...input.state!.done], queue: [...input.state!.queue], turns: input.state!.turns + 1 };
@@ -652,34 +721,48 @@ function advanceLoungeLessonStep(input: Parameters<typeof advanceLoungeLesson>[0
   const day = loungeLessonDay(input.now);
   const byId = new Map(input.items.map(item => [item.id, item]));
   const fresh = !input.state || input.state.day !== day;
+  const mode: LoungeLessonMode = input.mode ?? input.state?.mode ?? 'learn';
+  const skim = [...new Set([...(input.skim ?? input.state?.skim ?? [])])].filter(id => byId.has(id)).slice(0, loungeLessonSize.skim);
   const state: LoungeLessonState = fresh
-    ? { kind: 'lesson', day, phase: 'warmup', queue: input.plan.filter(id => byId.has(id)), done: [], kept: 0, turns: 0, since: input.now.toISOString() }
-    : { ...input.state!, queue: input.state!.queue.filter(id => byId.has(id)), done: [...input.state!.done] };
+    ? { kind: 'lesson', day, phase: 'warmup', queue: input.plan.filter(id => byId.has(id)), done: [], kept: 0, turns: 0, since: input.now.toISOString(), mode, ...(skim.length ? { skim } : {}) }
+    : { ...input.state!, queue: input.state!.queue.filter(id => byId.has(id)), done: [...input.state!.done], mode: input.state!.mode ?? mode, ...(skim.length || input.state!.skim?.length ? { skim: skim.length ? skim : input.state!.skim } : {}) };
   const doneToday = (id: string) => state.done.some(done => done.id === id) || state.current?.id === id;
   if (fresh) state.order = loungeLessonPlanOrder;
   else if (state.order !== loungeLessonPlanOrder && input.plan.length) {
-    // Planned the older way (reviews first): what is left of the day is planned again, without what was done today.
     state.queue = input.plan.filter(id => byId.has(id) && !doneToday(id)).slice(0, Math.max(0, loungeLessonSize.total - state.done.length - (state.current ? 1 : 0)));
     state.order = loungeLessonPlanOrder; state.since ??= input.now.toISOString();
+    if (input.mode) state.mode = input.mode;
   }
+  const queueCap = () => {
+    const soft = input.more?.length || state.done.length >= loungeLessonSize.total || state.mode === 'review'
+      ? loungeLessonMore.dayMax : loungeLessonSize.total;
+    return Math.max(0, soft - state.done.length - (state.current ? 1 : 0));
+  };
   if (!state.since) {
-    // A day planned before 2026-11-26 took in every new expression of the member's as each one was done, so it kept
-    // growing (1/16, then 6/21): it is cut back to the day's size, the marked ones kept, in the member's order.
-    const marks = new Set(focused(input.items).map(item => item.id));
-    const rest = state.queue.filter(id => !marks.has(id)).map(id => byId.get(id)!).sort((a, b) => lessonOrder(a, b) || older(a, b)).map(item => item.id);
-    state.queue = [...state.queue.filter(id => marks.has(id)), ...rest.slice(0, Math.max(0, loungeLessonSize.total - state.done.length - state.queue.filter(id => marks.has(id)).length))];
+    const marks = new Set([...madeForNow(input.items, input.now), ...focused(input.items)].filter(item => !loungeLessonStudied(item)).map(item => item.id));
+    const rest = state.queue.filter(id => !marks.has(id)).map(id => byId.get(id)!).filter(Boolean).sort((a, b) => lessonOrder(a, b) || older(a, b)).map(item => item.id);
+    const markedQueue = state.queue.filter(id => marks.has(id));
+    state.queue = [...markedQueue, ...rest].slice(0, queueCap());
     state.since = input.now.toISOString();
   }
-  // Only expressions made for a situation the member told during the day join it (first); the member's other new
-  // expressions wait for a later day's plan, so the day keeps the size it started with.
-  // A goal saved just before the day began wrote its expressions a moment before it: they join too (2026-12-01).
-  const since = Math.min(Date.parse(state.since), input.now.getTime() - loungeLessonFreshHours * 3_600_000);
-  const toldToday = input.items.filter(item => item.source === 'situation' && item.stage === 0 && Date.parse(item.created_at ?? '') > since && !state.queue.includes(item.id) && !doneToday(item.id)).map(item => item.id);
-  // Marked on the learning board: they come next (after a situation's), even if already further down the day.
-  const marked = focused(input.items).filter(item => !doneToday(item.id)).map(item => item.id);
-  const situations = state.queue.filter(id => byId.get(id)?.source === 'situation' && !marked.includes(id));
-  state.queue = [...new Set([...toldToday, ...marked, ...situations, ...state.queue])].slice(0, 16);
-  if (!fresh && input.more?.length) state.queue = [...new Set([...state.queue, ...input.more.filter(id => byId.has(id) && !doneToday(id))])].slice(0, 20);
+  if (state.mode !== 'review') {
+    state.queue = state.queue.filter(id => {
+      const item = byId.get(id);
+      return Boolean(item && item.stage < 5 && !loungeLessonStudied(item));
+    });
+    const since = Math.min(Date.parse(state.since), input.now.getTime() - loungeLessonFreshHours * 3_600_000);
+    const toldToday = input.items.filter(item => item.source === 'situation' && !loungeLessonStudied(item) && Date.parse(item.created_at ?? '') > since && !state.queue.includes(item.id) && !doneToday(item.id)).map(item => item.id);
+    const marked = focused(input.items).filter(item => !loungeLessonStudied(item) && !doneToday(item.id)).map(item => item.id);
+    const situations = state.queue.filter(id => byId.get(id)?.source === 'situation' && !marked.includes(id));
+    state.queue = [...new Set([...toldToday, ...marked, ...situations, ...state.queue])].slice(0, queueCap());
+  }
+  if (!fresh && input.more?.length) {
+    const add = input.more.filter(id => {
+      const item = byId.get(id);
+      return item && !doneToday(id) && item.stage < 5 && (state.mode === 'review' || !loungeLessonStudied(item));
+    });
+    state.queue = [...new Set([...state.queue, ...add])].slice(0, queueCap());
+  }
   if (state.current && !byId.has(state.current.id)) delete state.current;
   state.turns += input.opening ? 0 : 1;
   const verdicts: LoungeLessonTurn['verdicts'] = [];
@@ -736,7 +819,7 @@ function advanceLoungeLessonStep(input: Parameters<typeof advanceLoungeLesson>[0
     if (current.given) { const finished = finish('given'); const next = takeNext(); return next ? done('next', next, finished) : done('free', undefined, finished); }
     if (current.hints === 0) { const finished = finish('unprompted'); const next = takeNext(); return next ? done('next', next, finished) : done('free', undefined, finished); }
     const finished = finish('hinted');
-    // One more go in a new situation before the next expression.
+    if (state.mode === 'review') { const next = takeNext(); return next ? done('next', next, finished) : done('free', undefined, finished); }
     state.current = { id: item.id, hints: current.hints, tries: current.tries, retell: true };
     return done('retell', item, finished);
   }
@@ -813,18 +896,25 @@ export function loungeLessonTask(stateValue: unknown, items: readonly LoungeLess
   if (!state || state.day !== loungeLessonDay(now)) return undefined;
   const total = state.done.length + state.queue.length + (state.current && !state.current.retell ? 1 : 0);
   const progress = { done: state.done.length, total };
-  if (state.polish) return { phase: 'polish' as const, progress, say: state.polish.say, tries: state.polish.tries };
+  const mode = state.mode ?? 'learn';
+  const skimCount = state.skim?.length ?? 0;
+  if (state.polish) return { phase: 'polish' as const, progress, say: state.polish.say, tries: state.polish.tries, mode, skim: skimCount };
   const current = state.current;
   const item = current ? items.find(entry => entry.id === current.id) : undefined;
-  if (state.phase !== 'drill' || !current || !item) return { phase: state.phase === 'drill' ? 'free' as const : state.phase, progress };
+  if (state.phase !== 'drill' || !current || !item) {
+    return { phase: state.phase === 'drill' ? 'free' as const : state.phase, progress, mode, skim: skimCount };
+  }
   const reveal = current.given || current.retell ? 'full' as const : current.hints >= 2 ? 'first' as const : 'none' as const;
+  const reviewKind = mode === 'review' ? loungeLessonReviewKind(item.stage) : undefined;
+  const notes = { nuance: item.nuance ?? '', alternatives: item.alternatives ?? [], confusion: item.confusion ?? '', casual: item.casual?.say ? item.casual : null };
   return {
-    phase: 'drill' as const, progress, hints: current.hints, retell: Boolean(current.retell),
+    phase: 'drill' as const, progress, hints: current.hints, retell: Boolean(current.retell), mode, reviewKind, skim: skimCount,
     item: {
       id: item.id, meaning: item.meaning, situation: item.situation || loungeLessonPackEntry(item.pack_id)?.situation || '',
       importance: item.importance ?? null, difficulty: item.difficulty || (loungeLessonPackEntry(item.pack_id)?.level ?? null),
-      stage: item.stage, review: item.stage >= 3, yours: item.source === 'situation', focus: Boolean(item.focus),
-      ...(reveal === 'full' ? { expression: item.expression, nuance: item.nuance ?? '', alternatives: item.alternatives ?? [], confusion: item.confusion ?? '', casual: item.casual?.say ? item.casual : null } : reveal === 'first' ? { first: loungeLessonFirstWords(item.expression) } : {}),
+      stage: item.stage, review: mode === 'review' || item.stage >= 3, yours: item.source === 'situation', focus: Boolean(item.focus),
+      ...notes,
+      ...(reveal === 'full' ? { expression: item.expression } : reveal === 'first' ? { first: loungeLessonFirstWords(item.expression) } : {}),
     },
   };
 }

@@ -18,7 +18,7 @@ import { flipLoungeNegotiationScenario, editLoungeNegotiationScenario, loungeNeg
 import { advanceLoungeInterview, advanceLoungeNegotiation, isLoungeTrainer, loungeInterviewGradeInput, loungeInterviewGradeInstructions, loungeInterviewGradeSchema, loungeInterviewQuestionsInput, loungeInterviewQuestionsInstructions, loungeInterviewQuestionsSchema, loungeNegotiationGradeInput, loungeNegotiationGradeInstructions, loungeNegotiationGradeSchema, loungeTrainers, loungeTrainingForPrompt, loungeTrainingRules, readLoungeInterviewGrade, readLoungeInterviewQuestions, readLoungeInterviewSetup, readLoungeNegotiationGrade, readLoungeTrainingState, startLoungeInterview, startLoungeNegotiation, type LoungeTrainerId, type LoungeTrainingState } from '../src/lib/loungeTraining';
 import { loungeLessonEnrichInput, loungeLessonEnrichInstructions, loungeLessonEnrichSchema, loungeLessonFeedback, loungeLessonSituationInput, loungeLessonSituationInstructions, loungeLessonSituationSchema, readLoungeLessonEnrich, readLoungeLessonSituation, type LoungeLessonLevel } from '../src/lib/loungeLesson';
 import { loungeLessonGoalSituation, readLoungeLessonProfile } from '../src/lib/loungeLesson';
-import { advanceLoungeLesson, applyLoungeLessonVerdict, isLoungeTutor, loungeLessonFocusDone, loungeLessonCasualTutor, loungeLessonCleanGrade, loungeLessonDay, loungeLessonForPrompt, loungeLessonGradeInput, loungeLessonGradeInstructions, loungeLessonGradeSchema, loungeLessonKeep, loungeLessonLevel, loungeLessonPackFor, loungeLessonPlanOrder, loungeLessonHintText, loungeLessonMoreText, loungeLessonSkipText, loungeLessonRules, planLoungeLesson, planLoungeLessonMore, readLoungeLessonGrade, readLoungeLessonLevel, readLoungeLessonState, type LoungeLessonItem } from '../src/lib/loungeLesson';
+import { advanceLoungeLesson, applyLoungeLessonVerdict, applyLoungeLessonSkimKnown, applyLoungeLessonSkimWeak, isLoungeTutor, loungeLessonFocusDone, loungeLessonCasualTutor, loungeLessonCleanGrade, loungeLessonDay, loungeLessonForPrompt, loungeLessonGradeInput, loungeLessonGradeInstructions, loungeLessonGradeSchema, loungeLessonKeep, loungeLessonLevel, loungeLessonPackFor, loungeLessonPlanOrder, loungeLessonSize, loungeLessonHintText, loungeLessonKnownText, loungeLessonMoreText, loungeLessonSkipText, loungeLessonStudied, loungeLessonUnknownText, loungeLessonUnsureText, loungeLessonRules, planLoungeLesson, planLoungeLessonMore, readLoungeLessonGrade, readLoungeLessonLevel, readLoungeLessonState, type LoungeLessonItem, type LoungeLessonMode, type LoungeLessonSkimVerdict } from '../src/lib/loungeLesson';
 import { loungeMessageVoiceEstimate, loungeMessageVoiceLimitSeconds, loungeMessageVoiceMinutes, loungeMessageVoiceText, loungeMp3Seconds, type LoungeMessageVoiceStatus } from '../src/lib/loungeMessageActions';
 
 /** Where the voices of chat messages are kept (migration 20270107000000), under the member's own folder. */
@@ -525,7 +525,7 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
     try { body = JSON.parse(raw); } catch { return json({ error: '올바르지 않은 요청이에요.' }, 400); }
     requestAction = String(body.action); requestRoom = typeof body.roomId === 'string' ? body.roomId : '';
     const roomId = typeof body.roomId === 'string' ? body.roomId : '';
-    if (!/^lounge-[a-f0-9-]{36}$/.test(roomId) || !['transcribe', 'dictate', 'host', 'prepare', 'relationship', 'topics', 'replies', 'speech', 'call-tick', 'call-greeting', 'room-memory', 'room-memory-forget', 'rewind', 'message-voice', 'lesson-situation', 'lesson-situation-edit', 'lesson-enrich', 'lesson-goal', 'training-start', 'class-pick'].includes(String(body.action))) return json({ error: '올바르지 않은 라운지 요청이에요.' }, 400);
+    if (!/^lounge-[a-f0-9-]{36}$/.test(roomId) || !['transcribe', 'dictate', 'host', 'prepare', 'relationship', 'topics', 'replies', 'speech', 'call-tick', 'call-greeting', 'room-memory', 'room-memory-forget', 'rewind', 'message-voice', 'lesson-situation', 'lesson-situation-edit', 'lesson-enrich', 'lesson-mode', 'lesson-skim', 'lesson-goal', 'training-start', 'class-pick'].includes(String(body.action))) return json({ error: '올바르지 않은 라운지 요청이에요.' }, 400);
     const auth = await fetchTimed(`${url}/auth/v1/user`, { headers });
     if (!auth.ok) return json({ error: '로그인 세션이 만료되었어요.' }, 401);
 
@@ -960,6 +960,132 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
         method: 'PATCH', headers: { ...serviceHeaders, Prefer: 'return=minimal' }, body: JSON.stringify(fields) }).then(response => response.ok, () => false)));
       console.info('[Lounge lesson]', JSON.stringify({ enrich: items.length, saved: saved.filter(Boolean).length }));
       return json({ updated: saved.filter(Boolean).length });
+    }
+
+    // 영어 수업: start or switch today's session to 진도 (new) or 복습 (skim + due). Replans the queue when the day is idle.
+    if (body.action === 'lesson-mode') {
+      const user = await readJson<{ id: string }>(auth, 'lounge');
+      if (!serviceHeaders) return json({ error: '지금은 쓸 수 없어요.' }, 503);
+      const mode = body.mode === 'review' ? 'review' as const : body.mode === 'learn' ? 'learn' as const : null;
+      if (!mode) return json({ error: '진도 또는 복습을 골라 주세요.' }, 400);
+      const roomResponse = await fetchTimed(`${url}/rest/v1/voice_lounge_rooms?id=eq.${encodeURIComponent(roomId)}&select=host_id,host_persona,story_state`, { headers });
+      const [mine] = roomResponse.ok ? await readJson<Array<{ host_id: string; host_persona: string; story_state?: unknown }>>(roomResponse, 'lounge') : [];
+      if (!mine || mine.host_id !== user.id || !isLoungeTutor(mine.host_persona)) return json({ error: '영어 수업에서만 쓸 수 있어요.' }, 403);
+      const itemsResponse = await fetchTimed(`${url}/rest/v1/lounge_english_items?user_id=eq.${encodeURIComponent(user.id)}&select=*&order=created_at.desc&limit=400`, { headers: serviceHeaders });
+      const items = itemsResponse.ok ? await readJson<LoungeLessonItem[]>(itemsResponse, 'lounge') : [];
+      const profileResponse = await fetchTimed(`${url}/rest/v1/lounge_english_profiles?user_id=eq.${encodeURIComponent(user.id)}&select=level`, { headers: serviceHeaders });
+      const level = readLoungeLessonLevel(profileResponse.ok ? (await readJson<Array<{ level?: string }>>(profileResponse, 'lounge'))[0]?.level : undefined);
+      const now = new Date(), today = loungeLessonDay(now);
+      const prior = readLoungeLessonState(mine.story_state);
+      const cur = prior?.current;
+      const midAnswer = Boolean(cur && (cur.tries > 0 || cur.hints > 0 || cur.given || cur.retell));
+      if (midAnswer && prior?.mode === mode) return json({ state: prior, mode });
+      if (midAnswer) return json({ error: '지금 과제만 끝낸 뒤 진도/복습을 바꿔 주세요.' }, 409);
+      const skim = prior?.day === today ? prior.skim ?? [] : [];
+      const planned = planLoungeLesson(items, now, undefined, undefined, { mode, skim });
+      const queue = [...planned.queue.filter(id => !planned.reviews.includes(id))];
+      if (planned.pack > 0 && mode === 'learn') {
+        const added = loungeLessonPackFor(level, items, planned.pack, mine.host_persona);
+        if (added.length) {
+          const response = await fetchTimed(`${url}/rest/v1/lounge_english_items?on_conflict=user_id,expression_key`, { method: 'POST', headers: { ...serviceHeaders, Prefer: 'resolution=ignore-duplicates,return=representation' },
+            body: JSON.stringify(added.map(entry => ({ user_id: user.id, expression: entry.expression, meaning: entry.meaning, level: entry.level, source: 'tutor', pack_id: entry.id }))) }).catch(() => undefined);
+          const rows = response?.ok ? await readJson<LoungeLessonItem[] | null>(response, 'lounge') ?? [] : [];
+          queue.push(...rows.map(row => row.id));
+        }
+      }
+      queue.push(...planned.reviews);
+      const done = prior?.day === today ? prior.done : [];
+      const byId = new Map(items.map(item => [item.id, item]));
+      const eligible = (id: string) => {
+        if (done.some(entry => entry.id === id)) return false;
+        const item = byId.get(id);
+        if (!item || item.stage >= 5) return false;
+        if (mode === 'learn' && loungeLessonStudied(item)) return false;
+        return true;
+      };
+      const state = {
+        kind: 'lesson' as const, day: today, phase: 'warmup' as const,
+        queue: queue.filter(eligible).slice(0, loungeLessonSize.total),
+        done, kept: prior?.day === today ? prior.kept : 0, turns: prior?.day === today ? prior.turns : 0,
+        since: now.toISOString(), order: loungeLessonPlanOrder, mode, ...(skim.length ? { skim } : {}),
+      };
+      const saved = await fetchTimed(`${url}/rest/v1/voice_lounge_rooms?id=eq.${encodeURIComponent(roomId)}`, { method: 'PATCH', headers: { ...serviceHeaders, Prefer: 'return=minimal' }, body: JSON.stringify({ story_state: state }) });
+      if (!saved.ok) return json({ error: '수업을 시작하지 못했어요.' }, 502);
+      console.info('[Lounge lesson]', JSON.stringify({ mode, queue: state.queue.length, skim: skim.length }));
+      return json({ state, mode });
+    }
+
+    // 영어 수업 학습 보드: 지난 표현 훑기 — 알고 있음 → 내 것·복습 제외; 삭제; 헷갈림·모름 → 오늘 복습 큐.
+    if (body.action === 'lesson-skim') {
+      const user = await readJson<{ id: string }>(auth, 'lounge');
+      if (!serviceHeaders) return json({ error: '지금은 쓸 수 없어요.' }, 503);
+      const roomResponse = await fetchTimed(`${url}/rest/v1/voice_lounge_rooms?id=eq.${encodeURIComponent(roomId)}&select=host_id,host_persona,story_state`, { headers });
+      const [mine] = roomResponse.ok ? await readJson<Array<{ host_id: string; host_persona: string; story_state?: unknown }>>(roomResponse, 'lounge') : [];
+      if (!mine || mine.host_id !== user.id || !isLoungeTutor(mine.host_persona)) return json({ error: '영어 수업에서만 쓸 수 있어요.' }, 403);
+      const rows = Array.isArray(body.verdicts) ? body.verdicts : [];
+      const verdicts: Array<{ id: string; verdict: LoungeLessonSkimVerdict }> = [];
+      for (const row of rows.slice(0, 40)) {
+        if (!row || typeof row !== 'object') continue;
+        const id = typeof (row as { id?: unknown }).id === 'string' ? (row as { id: string }).id : '';
+        const verdict = (row as { verdict?: unknown }).verdict;
+        if (!id || (verdict !== 'known' && verdict !== 'unsure' && verdict !== 'unknown' && verdict !== 'delete')) continue;
+        if (!verdicts.some(entry => entry.id === id)) verdicts.push({ id, verdict });
+      }
+      if (!verdicts.length) return json({ error: '카드를 하나 이상 눌러 주세요.' }, 400);
+      const ids = verdicts.map(entry => entry.id);
+      const itemsResponse = await fetchTimed(`${url}/rest/v1/lounge_english_items?user_id=eq.${encodeURIComponent(user.id)}&id=in.(${ids.map(id => `"${id}"`).join(',')})&select=*`, { headers: serviceHeaders });
+      const items = itemsResponse.ok ? await readJson<LoungeLessonItem[]>(itemsResponse, 'lounge') : [];
+      const byId = new Map(items.map(item => [item.id, item]));
+      const now = new Date(), today = loungeLessonDay(now);
+      const prior = readLoungeLessonState(mine.story_state);
+      let skim = [...(prior?.day === today ? prior.skim ?? [] : [])];
+      const drop = (id: string) => { skim = skim.filter(entry => entry !== id); };
+      let known = 0, queued = 0, deleted = 0;
+      const gone = new Set<string>();
+      await Promise.all(verdicts.map(async ({ id, verdict }) => {
+        const item = byId.get(id);
+        if (verdict === 'delete') {
+          if (!item) return;
+          deleted++;
+          gone.add(id);
+          drop(id);
+          await fetchTimed(`${url}/rest/v1/lounge_english_items?id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(user.id)}`, {
+            method: 'DELETE', headers: { ...serviceHeaders, Prefer: 'return=minimal' },
+          }).catch(() => undefined);
+          return;
+        }
+        if (!item || item.stage >= 5) return;
+        if (verdict === 'known') {
+          known++;
+          gone.add(id);
+          drop(id);
+          await fetchTimed(`${url}/rest/v1/lounge_english_items?id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(user.id)}`, {
+            method: 'PATCH', headers: { ...serviceHeaders, Prefer: 'return=minimal' },
+            body: JSON.stringify({ ...applyLoungeLessonSkimKnown(item, now), updated_at: now.toISOString() }),
+          }).catch(() => undefined);
+          return;
+        }
+        queued++;
+        if (!skim.includes(id)) skim.push(id);
+        await fetchTimed(`${url}/rest/v1/lounge_english_items?id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(user.id)}`, {
+          method: 'PATCH', headers: { ...serviceHeaders, Prefer: 'return=minimal' },
+          body: JSON.stringify({ ...applyLoungeLessonSkimWeak(item, now), updated_at: now.toISOString() }),
+        }).catch(() => undefined);
+      }));
+      const base = prior?.day === today
+        ? { ...prior, skim: skim.slice(0, 40) }
+        : { kind: 'lesson' as const, day: today, phase: 'warmup' as const, queue: [] as string[], done: [] as Array<{ id: string; verdict: string }>, kept: 0, turns: 0, since: now.toISOString(), order: loungeLessonPlanOrder, mode: 'review' as LoungeLessonMode, skim: skim.slice(0, 40) };
+      const state = {
+        ...base,
+        queue: (base.queue ?? []).filter(id => !gone.has(id)),
+        ...(base.current && gone.has(base.current.id) ? { current: undefined } : {}),
+        skim: skim.slice(0, 40),
+      };
+      if (!state.current) delete (state as { current?: unknown }).current;
+      const saved = await fetchTimed(`${url}/rest/v1/voice_lounge_rooms?id=eq.${encodeURIComponent(roomId)}`, { method: 'PATCH', headers: { ...serviceHeaders, Prefer: 'return=minimal' }, body: JSON.stringify({ story_state: state }) });
+      if (!saved.ok) return json({ error: '복습 목록을 저장하지 못했어요.' }, 502);
+      console.info('[Lounge lesson]', JSON.stringify({ skim: true, known, queued, deleted, skimLeft: state.skim?.length ?? 0 }));
+      return json({ known, queued, deleted, skim: state.skim ?? [], state });
     }
 
     // 실전 훈련 (loungeTraining.ts): a new negotiation (the counterpart's limit and need drawn now, kept in the room) or a new
@@ -1803,23 +1929,29 @@ ${photoRule}`;
         }
         into.push(...planned.reviews);
       };
-      // A new day (or the rest of one planned the older way): the marked ones, the member's own not practised yet by
-      // priority, then the tutor's own of the member's level, and one or two reviews last (2026-11-27, by the owner).
-      if (!prior || prior.day !== today || prior.order !== loungeLessonPlanOrder) await fill(planLoungeLesson(items, now), plan);
+      const mode = prior?.day === today && prior.mode ? prior.mode : 'learn';
+      const skim = prior?.day === today ? prior.skim ?? [] : [];
+      if (!prior || prior.day !== today || prior.order !== loungeLessonPlanOrder) await fill(planLoungeLesson(items, now, undefined, undefined, { mode, skim }), plan);
       // 계속 학습 (the free-talk card's button): another round of three, planned the same way.
       const moreAsked = lastHuman.trim() === loungeLessonMoreText;
       if (moreAsked && prior?.day === today && prior.order === loungeLessonPlanOrder) await fill(planLoungeLessonMore(items, prior, now), more);
       const opening = body.reason === 'opening' && !lastHuman;
       const current = prior?.day === today ? prior.current : undefined;
       const target = current && !current.retell && !prior?.polish ? items.find(item => item.id === current.id) : undefined;
+      const saidTrim = lastHuman.trim();
+      const knownTap = saidTrim === loungeLessonKnownText;
+      const weakTap = saidTrim === loungeLessonUnsureText || saidTrim === loungeLessonUnknownText;
       const lastHumanAt = recent.map(message => message.kind).lastIndexOf('human');
       const askedMessage = lastHumanAt > 0 ? recent.slice(0, lastHumanAt).reverse().find(message => message.kind === 'host') : undefined;
       const today_ = new Set([...(prior?.day === today ? [...prior.queue, ...prior.done.map(done => done.id)] : []), ...plan]);
       const others = items.filter(item => today_.has(item.id) || item.stage >= 3);
       const graded = performance.now();
       // The task card's buttons send fixed words: what they mean is known, so the grader is not asked (about 2 s a turn).
-      const button = lastHuman.trim() === loungeLessonHintText ? 'meaning' as const : lastHuman.trim() === loungeLessonSkipText ? 'skip' as const : moreAsked ? 'chat' as const : undefined;
-      const grade = !opening && lastHuman ? button ? { target: 'not_used' as const, intent: button, free_used: [], errors: [], better: '', polished: '', keep: '', keep_meaning: '', casual: '' } : await (async () => {
+      const button = saidTrim === loungeLessonHintText ? 'meaning' as const
+        : saidTrim === loungeLessonSkipText || weakTap ? 'skip' as const
+        : moreAsked ? 'chat' as const : undefined;
+      const grade = !opening && lastHuman ? knownTap ? { target: 'correct' as const, intent: 'answer' as const, free_used: [] as string[], errors: [], better: '', polished: '', keep: '', keep_meaning: '', casual: '' }
+        : button ? { target: 'not_used' as const, intent: button, free_used: [], errors: [], better: '', polished: '', keep: '', keep_meaning: '', casual: '' } : await (async () => {
         try {
           const result = await readJson<ModelResult>(await openai('responses', JSON.stringify({
             model: 'gpt-6-luna', reasoning: { effort: chat ? 'low' : 'none' }, max_output_tokens: chat ? 2000 : 800, store: false, prompt_cache_key: 'lounge-lesson-grade',
@@ -1835,7 +1967,7 @@ ${photoRule}`;
         try { items.push(...(await makeLessonExpressions(user.id, lastHuman, level, items, !chat)).rows); }
         catch (error) { console.warn('[Lounge lesson] situation not made', error instanceof LoungeUpstreamError ? error.code : error instanceof Error ? error.name : 'error'); }
       }
-      const turn = advanceLoungeLesson({ state: prior, items, plan, now, said: lastHuman, grade, opening, more });
+      const turn = advanceLoungeLesson({ state: prior, items, plan, now, said: lastHuman, grade, opening, more, mode, skim });
       const keep = loungeLessonKeep(turn.state, grade, items);
       if (keep) turn.state.kept++;
       const write = (path: string, init: RequestInit) => fetchTimed(`${url}/rest/v1/${path}`, { ...init, headers: { ...serviceHeaders, Prefer: 'return=minimal', ...(init.headers as Record<string, string> | undefined) } })

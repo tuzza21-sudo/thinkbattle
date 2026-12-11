@@ -75,10 +75,21 @@ test('a day\'s lesson takes the member\'s new expressions by priority, the tutor
     item('skipped', { stage: 0, attempts: 1, next_review_at: '2026-11-26T00:00:00Z' }), item('theirs', { stage: 5, attempts: 4 }),
   ];
   const plan = lesson.planLoungeLesson(items, now);
-  assert.deepEqual(plan.queue, ['mine-key', 'mine-new', 'kept', 'tutor-new', 'due-old', 'due-new'], 'the member\'s first even when the tutor\'s is rated higher');
-  assert.deepEqual(plan.reviews, ['due-old', 'due-new'], 'two reviews, the one due longest first');
-  assert.ok(!plan.queue.includes('theirs') && !plan.queue.includes('skipped'), 'nothing already theirs; a third review waits');
-  assert.equal(plan.pack, 0);
+  assert.deepEqual(plan.queue, ['mine-key', 'mine-new', 'kept', 'tutor-new'], 'learn: member new first, no reviews mixed in');
+  assert.deepEqual(plan.reviews, [], 'learn mode has no review slots');
+  assert.equal(plan.mode, 'learn');
+  assert.ok(!plan.queue.includes('theirs') && !plan.queue.includes('skipped') && !plan.queue.includes('due-old'), 'studied or theirs wait for review');
+  assert.equal(plan.pack, 2);
+  const review = lesson.planLoungeLesson(items, now, undefined, undefined, { mode: 'review', skim: ['due-new'] });
+  assert.deepEqual(review.queue, ['due-new', 'due-old'], 'skim first, then due longest first (skipped not due yet)');
+  assert.equal(review.pack, 0);
+  assert.equal(lesson.loungeLessonReviewKind(1), 'recognize');
+  assert.equal(lesson.loungeLessonReviewKind(3), 'produce');
+  const known = lesson.applyLoungeLessonSkimKnown(item('due-old', { stage: 2, attempts: 2, days: ['2026-11-20'], focus: true }), now);
+  assert.equal(known.stage, 5, '알고 있음 → 내 것');
+  assert.equal(known.next_review_at, null, '복습 큐에서 제거');
+  assert.equal(known.focus, false);
+  assert.ok(known.days.includes(lesson.loungeLessonDay(now)));
   assert.equal(lesson.planLoungeLesson([item('only-new')], now).pack, 5);
   const pack = lesson.loungeLessonPackFor('B1', items, 3);
   assert.equal(pack.length, 3);
@@ -105,7 +116,7 @@ test('a sentence put the native way is said again until it comes out, three time
   const prompt = lesson.loungeLessonForPrompt(first, 'B1', grade({ better }));
   assert.deepEqual(prompt.polish, { say: better }); assert.equal(prompt.target, undefined, 'the waiting expression is not put to the tutor yet');
   assert.equal(prompt.feedback.better, better);
-  assert.deepEqual(lesson.loungeLessonTask(first.state, items, now), { phase: 'polish', progress: { done: 0, total: 2 }, say: better, tries: 0 });
+  assert.deepEqual(lesson.loungeLessonTask(first.state, items, now), { phase: 'polish', progress: { done: 0, total: 2 }, say: better, tries: 0, mode: 'learn', skim: 0 });
   assert.deepEqual(lesson.readLoungeLessonState(first.state).polish, first.state.polish, 'kept with the room');
   const say = (state, said, extra) => lesson.advanceLoungeLesson({ state, items, plan: [], now, said, grade: grade(extra) });
   // The old sentence again does not pass; saying it does.
@@ -320,9 +331,9 @@ test('the learning board: marked expressions are taken first, the more important
     item('d', { focus: true, importance: 3, stage: 2, next_review_at: '2026-12-10T00:00:00Z', source: 'tutor' }), item('e', { focus: true, stage: 5 }),
   ];
   const plan = lesson.planLoungeLesson(items, now);
-  assert.deepEqual(plan.queue.slice(0, 2), ['d', 'c'], 'marked first, the more important first, whatever their stage');
-  assert.ok(!plan.queue.includes('e'), 'one already theirs is not asked for a mark');
-  assert.deepEqual(plan.queue.slice(2), ['b', 'a'], 'then new ones, the more important first');
+  assert.deepEqual(plan.queue.slice(0, 1), ['c'], 'learn: marked only if not yet practised');
+  assert.ok(!plan.queue.includes('d') && !plan.queue.includes('e'), 'studied or theirs marks wait for review');
+  assert.deepEqual(plan.queue.slice(1), ['b', 'a'], 'then new ones, the more important first');
   // Marked during the day: it comes next, after the one being asked.
   let turn = lesson.advanceLoungeLesson({ items: [item('x'), item('y'), item('z')], plan: ['x', 'y', 'z'], now, said: 'hi', grade: grade() });
   assert.equal(turn.target.id, 'x');
@@ -438,7 +449,7 @@ test("a day planned the older way (reviews first) is planned again for what is l
   const plan = lesson.planLoungeLesson(items, now);
   const turn = lesson.advanceLoungeLesson({ state: old, items, plan: plan.queue, now, said: 'hmm', grade: grade({ intent: 'question' }) });
   assert.equal(turn.state.order, lesson.loungeLessonPlanOrder);
-  assert.deepEqual(turn.state.queue, ['key', 'low', 'rev'], 'the new ones by priority, the review last; neither the done one nor the one being asked');
+  assert.deepEqual(turn.state.queue, ['key', 'low'], 'replan as learn: new ones only; review waits for review mode');
   assert.equal(turn.state.current.id, 'cur');
   const again = lesson.advanceLoungeLesson({ state: turn.state, items, plan: [], now, said: 'ok', grade: grade({ intent: 'question' }) });
   assert.deepEqual(again.state.queue, turn.state.queue, 'planned once');
@@ -472,7 +483,7 @@ test('reviews come three days later, then a week later, and only once due; the s
   assert.equal(at('hinted'), '2026-11-28T03:00:00.000Z');
   assert.equal(at('unprompted'), '2026-12-02T03:00:00.000Z');
   const items = [item('yesterday', { stage: 2, attempts: 1, next_review_at: '2026-11-27T03:00:00Z' }), item('due', { stage: 2, attempts: 1, next_review_at: '2026-11-25T00:00:00Z' })];
-  assert.deepEqual(lesson.planLoungeLesson(items, now).reviews, ['due'], 'one not due yet waits for its day');
+  assert.deepEqual(lesson.planLoungeLesson(items, now, undefined, undefined, { mode: 'review' }).reviews, ['due'], 'one not due yet waits for its day');
   assert.deepEqual(['unprompted', 'hinted', 'given', 'missed', 'free'].filter(lesson.loungeLessonFocusDone), ['unprompted', 'hinted']);
 });
 
@@ -489,7 +500,7 @@ test('계속 학습: after the day is done another round of three comes, planned
   assert.deepEqual(turn.state.queue, ['g', 'h']);
   assert.equal(lesson.loungeLessonTask(turn.state, items, now).progress.total, 9, 'the day now counts nine');
   const full = { ...prior, done: Array.from({ length: 30 }, (_, index) => ({ id: `x${index}`, verdict: 'missed' })) };
-  assert.deepEqual(lesson.planLoungeLessonMore(items, full, now), { queue: [], reviews: [], pack: 0 }, 'a day takes at most thirty');
+  assert.deepEqual(lesson.planLoungeLessonMore(items, full, now), { queue: [], reviews: [], pack: 0, mode: 'learn' }, 'a day takes at most thirty');
   assert.equal(lesson.readLoungeLessonState(full).done.length, 30, 'a longer day is read whole');
 });
 

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BookOpen, Check, ChevronDown, ChevronUp, FileUp, GraduationCap, Lightbulb, LoaderCircle, Pencil, Plus, SkipForward, Sparkles, Star, Target, Trash2, X } from 'lucide-react';
-import { makeLoungeLessonGoal, setLoungeLessonProfile, addLoungeLessonWords, deleteLoungeLessonItem, enrichLoungeLessonBook, importLoungeLessonWords, loadLoungeLessonAttempts, loadLoungeLessonBook, makeLoungeLessonSituation, setLoungeLessonFocus, setLoungeLessonSituation, type LoungeLessonAttempt, type LoungeLessonBook } from '../lib/loungeLessonApi';
+import { makeLoungeLessonGoal, setLoungeLessonProfile, addLoungeLessonWords, deleteLoungeLessonItem, enrichLoungeLessonBook, importLoungeLessonWords, loadLoungeLessonAttempts, loadLoungeLessonBook, makeLoungeLessonSituation, setLoungeLessonFocus, setLoungeLessonSituation, startLoungeLessonMode, submitLoungeLessonSkim, type LoungeLessonAttempt, type LoungeLessonBook } from '../lib/loungeLessonApi';
 import { readLoungeLessonFile } from '../lib/loungeLessonFile';
 import { koreanSubject } from '../lib/loungeCharacters';
-import { loungeLessonPurposes, loungeLessonTopics, loungeLessonConfusionTutor, loungeLessonCasualLabel, loungeLessonCasualTutor, loungeLessonDifficulties, loungeLessonDayOf, loungeLessonLevelLabel, loungeLessonListOrder, loungeLessonPriority, loungeLessonStudied, loungeLessonStatus, loungeLessonFeedbackLabels, loungeLessonHintText, loungeLessonMore, loungeLessonMoreText, loungeLessonSkipText, loungeLessonImportanceOf, loungeLessonLevels, loungeLessonMaxPurposes, loungeLessonMaxTopics, loungeLessonTask, type LoungeLessonItem, type LoungeLessonLevel, type LoungeLessonTask } from '../lib/loungeLesson';
+import { loungeLessonPurposes, loungeLessonTopics, loungeLessonConfusionTutor, loungeLessonCasualLabel, loungeLessonCasualTutor, loungeLessonDifficulties, loungeLessonDayOf, loungeLessonExampleOf, loungeLessonLevelLabel, loungeLessonListOrder, loungeLessonPriority, loungeLessonStudied, loungeLessonStatus, loungeLessonFeedbackLabels, loungeLessonHintText, loungeLessonKnownText, loungeLessonMore, loungeLessonMoreText, loungeLessonSkipText, loungeLessonUnknownText, loungeLessonUnsureText, loungeLessonImportanceOf, loungeLessonLevels, loungeLessonMaxPurposes, loungeLessonMaxTopics, loungeLessonTask, planLoungeLessonSkim, type LoungeLessonItem, type LoungeLessonLevel, type LoungeLessonMode, type LoungeLessonSkimVerdict, type LoungeLessonTask } from '../lib/loungeLesson';
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : '잠시 연결이 어려워요. 다시 시도해 주세요.';
 const shortDay = (value: string | null | undefined) => value ? new Date(value).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' }) : '';
@@ -69,20 +69,35 @@ export function LoungeLessonBar({ tutorName, tutorId, roomId, lesson, storyState
   const [open, setOpen] = useState(false);
   const [folded, setFolded] = useState(false);
   const [goal, setGoal] = useState<'auto' | 'open' | 'closed'>('auto');
+  const [modeBusy, setModeBusy] = useState('');
+  const [modeError, setModeError] = useState('');
   const task = useMemo(() => lesson.book ? loungeLessonTask(storyState, lesson.book.items) : undefined, [storyState, lesson.book]);
   // Before the day's lesson starts the goal card shows by itself; later it opens from 수업 목표.
   const goalShown = Boolean(lesson.book) && (goal === 'open' || (goal === 'auto' && !task));
   const progress = task?.progress;
+  const mode = task?.mode ?? 'learn';
+  const pickMode = async (next: LoungeLessonMode) => {
+    if (disabled || modeBusy) return;
+    setModeBusy(next); setModeError('');
+    try { await startLoungeLessonMode(roomId, next); await lesson.reload(); }
+    catch (err) { setModeError(errorText(err)); }
+    finally { setModeBusy(''); }
+  };
   return <div className="lounge-lesson-bar">
     <div className="lounge-lesson-head">
       <GraduationCap size={16} />
-      {progress && progress.total > 0 ? <span className="lounge-lesson-progress" aria-label={`오늘 수업 ${progress.total}개 중 ${progress.done}개`}>
-        <b>오늘 {progress.done}/{progress.total}</b><i><span style={{ width: `${Math.round(progress.done / progress.total * 100)}%` }} /></i>
-      </span> : <span className="lounge-lesson-progress"><b>내 영어 다듬기</b></span>}
+      {progress && progress.total > 0 ? <span className="lounge-lesson-progress" aria-label={`오늘 ${mode === 'review' ? '복습' : '진도'} ${progress.total}개 중 ${progress.done}개`}>
+        <b>{mode === 'review' ? '복습' : '진도'} {progress.done}/{progress.total}</b><i><span style={{ width: `${Math.round(progress.done / progress.total * 100)}%` }} /></i>
+      </span> : <span className="lounge-lesson-progress"><b>1:1 영어 수업</b></span>}
       {task?.phase === 'drill' && <button type="button" className="lounge-lesson-fold" onClick={() => setFolded(value => !value)} aria-expanded={!folded} aria-label={folded ? '과제 펼치기' : '과제 접기'}>{folded ? <ChevronDown size={16} /> : <ChevronUp size={16} />}</button>}
       <button type="button" className="lounge-lesson-button ghost" onClick={() => setGoal(value => value === 'open' ? 'closed' : 'open')} aria-expanded={goalShown}><Target size={15} /> 수업 목표</button>
       <button type="button" className="lounge-lesson-button" onClick={() => setOpen(true)}><BookOpen size={15} /> 학습 보드</button>
     </div>
+    <div className="lounge-lesson-modes" role="group" aria-label="진도 또는 복습">
+      <button type="button" className={mode === 'learn' ? 'active' : ''} disabled={Boolean(disabled || modeBusy)} aria-pressed={mode === 'learn'} onClick={() => void pickMode('learn')}>{modeBusy === 'learn' ? <LoaderCircle size={14} className="lounge-spin" /> : null}진도</button>
+      <button type="button" className={mode === 'review' ? 'active' : ''} disabled={Boolean(disabled || modeBusy)} aria-pressed={mode === 'review'} title={(task?.skim ?? 0) > 0 ? `지난 표현 훑기에서 헷갈림·모름으로 넣은 ${task?.skim}개` : '복습 시작'} onClick={() => void pickMode('review')}>{modeBusy === 'review' ? <LoaderCircle size={14} className="lounge-spin" /> : null}복습{(task?.skim ?? 0) > 0 ? ` · ${task?.skim}` : ''}</button>
+    </div>
+    {modeError && <p className="lounge-creator-notice error" role="alert">{modeError}</p>}
     {goalShown && <LoungeLessonGoalCard key={goal} lesson={lesson} tutorId={tutorId} roomId={roomId} start={!task} send={send} disabled={disabled} onDone={() => setGoal('closed')} />}
     {task && !folded && !goalShown && <LoungeLessonTaskCard task={task} send={send} disabled={disabled} confusion={tutorId === loungeLessonConfusionTutor} casual={tutorId === loungeLessonCasualTutor} />}
     {open && <LoungeLessonSheet tutorName={tutorName} roomId={roomId} lesson={lesson} confusion={tutorId === loungeLessonConfusionTutor} casual={tutorId === loungeLessonCasualTutor} onClose={() => setOpen(false)} />}
@@ -207,7 +222,8 @@ function LoungeLessonTaskCard({ task, send, disabled, confusion, casual }: { tas
     {send && task.phase === 'free' && task.progress.total < loungeLessonMore.dayMax && <div className="lounge-lesson-task-actions"><button type="button" disabled={disabled} onClick={() => void send(loungeLessonMoreText)}><Plus size={14} /> 계속 학습 (3개 더)</button></div>}
   </div>;
   const { item } = task;
-  const kind = item.yours ? '내 상황' : item.review ? '복습' : '새 표현';
+  const kind = task.mode === 'review' ? '복습' : item.yours ? '내 상황' : item.review ? '복습' : '새 표현';
+  const revealed = 'expression' in item && Boolean(item.expression);
   return <section className="lounge-lesson-task" aria-label="지금 과제">
     <header><b>지금 과제</b><Badges importance={item.importance} difficulty={item.difficulty} extra={<>
       <span className="lounge-lesson-badge kind">{kind}</span>
@@ -215,13 +231,13 @@ function LoungeLessonTaskCard({ task, send, disabled, confusion, casual }: { tas
     </>} /></header>
     {item.situation && <p className="lounge-lesson-scene"><span>상황</span>{item.situation}</p>}
     {item.meaning && <p className="lounge-lesson-meaning"><span>뜻</span>{item.meaning}</p>}
-    {'expression' in item && item.expression ? <p className="lounge-lesson-reveal"><span>표현</span><b lang="en">{item.expression}</b>{task.retell ? ' · 새 상황에서 한 번 더' : ' · 이 표현으로 내 문장을 말해 보세요'}</p> : null}
-    {'expression' in item && item.expression && <ExpressionNotes nuance={item.nuance} alternatives={item.alternatives} confusion={confusion ? item.confusion : null} casual={casual ? item.casual : null} />}
-    {'expression' in item && item.expression ? null
+    {revealed
+      ? <p className="lounge-lesson-reveal"><span>표현</span><b lang="en">{item.expression}</b>{task.retell ? ' · 새 상황에서 한 번 더' : ' · 이 표현으로 내 문장을 말해 보세요'}</p>
       : 'first' in item && item.first ? <p className="lounge-lesson-reveal"><span>힌트</span><b lang="en">{item.first} …</b> 로 시작해요</p>
       : <p className="lounge-lesson-reveal muted">영어 표현은 직접 떠올려서 말해 보세요{task.hints ? ` · 힌트 ${task.hints}번 받음` : ''}</p>}
+    <ExpressionNotes nuance={item.nuance} alternatives={item.alternatives} confusion={confusion ? item.confusion : null} casual={revealed && casual ? item.casual : null} />
     {send && <div className="lounge-lesson-task-actions">
-      {!('expression' in item && item.expression) && <button type="button" disabled={disabled} onClick={() => void send(loungeLessonHintText)}><Lightbulb size={14} /> 힌트 받기</button>}
+      {!revealed && <button type="button" disabled={disabled} onClick={() => void send(loungeLessonHintText)}><Lightbulb size={14} /> 힌트 받기</button>}
       <button type="button" disabled={disabled} onClick={() => void send(loungeLessonSkipText)}><SkipForward size={14} /> 넘어가기</button>
     </div>}
   </section>;
@@ -236,7 +252,8 @@ export function LoungeLessonFeedback({ text, attempts, level }: { text: string; 
   const [more, setMore] = useState(false);
   const said = plain(text).slice(0, 600);
   // The task card's buttons are words of the lesson, not English to correct (older lessons corrected them).
-  const lessonWords = said === loungeLessonHintText || said === loungeLessonSkipText || said === loungeLessonMoreText;
+  const lessonWords = said === loungeLessonHintText || said === loungeLessonSkipText || said === loungeLessonMoreText
+    || said === loungeLessonKnownText || said === loungeLessonUnsureText || said === loungeLessonUnknownText;
   const mine = attempts.filter(attempt => { const words = plain(attempt.said); return words === said || (said.length > 20 && (words.startsWith(said) || said.startsWith(words))); });
   if (!mine.length) return null;
   const note = lessonWords ? undefined : mine.find(attempt => attempt.better || attempt.why || attempt.casual);
@@ -263,6 +280,64 @@ const filters: Array<[Filter, string]> = [['all', '전체'], ['focus', '우선 �
 type GroupBy = 'day' | 'priority' | 'level';
 const groupings: Array<[GroupBy, string]> = [['day', '날짜별'], ['priority', '순위별'], ['level', '레벨별']];
 
+function LoungeLessonSkim({ roomId, lesson, onDone }: { roomId: string; lesson: LoungeLessonRoom; onDone: () => void }) {
+  const deck = useMemo(() => planLoungeLessonSkim(lesson.book?.items ?? [], new Date()), [lesson.book]);
+  const [at, setAt] = useState(0);
+  const [detail, setDetail] = useState(false);
+  const [picked, setPicked] = useState<Array<{ id: string; verdict: LoungeLessonSkimVerdict }>>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [done, setDone] = useState<{ known: number; queued: number; deleted: number } | null>(null);
+  const item = deck[at];
+  const example = item ? loungeLessonExampleOf(item) : '';
+  const tap = (verdict: LoungeLessonSkimVerdict) => {
+    if (!item || busy) return;
+    if (verdict === 'delete' && !window.confirm(`「${item.expression}」을(를) 학습 목록에서 삭제할까요?`)) return;
+    const next = [...picked.filter(entry => entry.id !== item.id), { id: item.id, verdict }];
+    setPicked(next); setDetail(false);
+    if (at + 1 < deck.length) setAt(at + 1);
+    else void finish(next);
+  };
+  const finish = async (verdicts: Array<{ id: string; verdict: LoungeLessonSkimVerdict }>) => {
+    setBusy(true); setError('');
+    try {
+      const result = await submitLoungeLessonSkim(roomId, verdicts);
+      setDone({ known: result.known, queued: result.queued, deleted: result.deleted ?? 0 });
+      await lesson.reload();
+    } catch (err) { setError(errorText(err)); }
+    finally { setBusy(false); }
+  };
+  if (!deck.length) return <div className="lounge-lesson-skim"><p className="lounge-memory-empty">아직 훑을 학습한 표현이 없어요. 진도에서 먼저 연습해 보세요.</p><button type="button" onClick={onDone}>닫기</button></div>;
+  if (done) return <div className="lounge-lesson-skim done">
+    <p><b>훑기 끝</b></p>
+    <p>내 것 {done.known}개 · 오늘 복습 {done.queued}개{done.deleted ? ` · 삭제 ${done.deleted}개` : ''}.</p>
+    <p className="lounge-memory-note">알고 있음은 <b>내 것</b>으로 두고 복습에서 빼요. 헷갈림·모름은 수업 바의 <b>복습</b>에서 이어서 말해요.</p>
+    <button type="button" className="primary" onClick={onDone}>목록으로</button>
+  </div>;
+  return <div className="lounge-lesson-skim">
+    <header><b>지난 표현 훑기</b><span>{at + 1}/{deck.length}</span></header>
+    <p className="lounge-memory-note">뜻은 숨겨 두었어요. 알고 있음은 내 것으로, 헷갈림·모름만 오늘 복습에 넣어요.</p>
+    <div className="lounge-lesson-skim-card">
+      <p lang="en" className="lounge-lesson-skim-word">{item.expression}</p>
+      {detail && <>
+        {item.meaning && <p><span>뜻</span>{item.meaning}</p>}
+        {item.situation && <p><span>상황</span>{item.situation}</p>}
+        {example && <p lang="en" className="lounge-lesson-skim-example"><span>예문</span>{example}</p>}
+        <ExpressionNotes nuance={item.nuance} alternatives={item.alternatives} confusion={item.confusion} casual={item.casual?.say ? item.casual : null} />
+      </>}
+    </div>
+    {error && <p className="lounge-creator-notice error" role="alert">{error}</p>}
+    <div className="lounge-lesson-task-actions lounge-lesson-skim-actions">
+      <button type="button" disabled={busy} onClick={() => tap('known')}><Check size={14} /> 알고 있음</button>
+      <button type="button" disabled={busy} onClick={() => tap('unsure')}>헷갈림</button>
+      <button type="button" disabled={busy} onClick={() => tap('unknown')}>모름</button>
+      <button type="button" disabled={busy} aria-expanded={detail} onClick={() => setDetail(value => !value)}>{detail ? '상세 가리기' : '상세 보기'}</button>
+      <button type="button" className="danger" disabled={busy} onClick={() => tap('delete')}><Trash2 size={14} /> 삭제</button>
+    </div>
+    <button type="button" className="ghost" disabled={busy} onClick={onDone}>취소</button>
+  </div>;
+}
+
 /**
  * The member's learning board: 1 what to learn (typed, a file, or a situation of theirs), 2 the list to choose from
  * (marked ones are asked first, with each one's importance, difficulty and stage), and the feedback of past lessons.
@@ -274,6 +349,7 @@ export function LoungeLessonSheet({ tutorName, roomId, lesson, confusion, casual
   const [filter, setFilter] = useState<Filter>('all');
   const [openDays, setOpenDays] = useState<Record<string, boolean>>({});
   const [groupBy, setGroupBy] = useState<GroupBy>('day');
+  const [skimOpen, setSkimOpen] = useState(false);
   const [openNotes, setOpenNotes] = useState<Record<string, boolean>>({});
   const [draft, setDraft] = useState('');
   const [fileWords, setFileWords] = useState<FileWords | null>(null);
@@ -408,6 +484,11 @@ export function LoungeLessonSheet({ tutorName, roomId, lesson, confusion, casual
           </div>}
         </div>}
         {tab === 'list' && <div className="lounge-memory-panel">
+          {skimOpen ? <LoungeLessonSkim roomId={roomId} lesson={lesson} onDone={() => setSkimOpen(false)} /> : <>
+          <div className="lounge-lesson-skim-launch">
+            <button type="button" className="primary" disabled={Boolean(busy) || !items.some(loungeLessonStudied)} onClick={() => setSkimOpen(true)}>지난 표현 훑기</button>
+            <small>알고 있음은 내 것으로 두고, 헷갈림·모름만 오늘 복습에 넣어요. 필요 없으면 삭제할 수 있어요.</small>
+          </div>
           <div className="lounge-lesson-filters" role="group" aria-label="보기">
             {filters.map(([id, label]) => <button key={id} type="button" aria-pressed={filter === id} className={filter === id ? 'active' : ''} onClick={() => setFilter(id)}>{label}</button>)}
           </div>
@@ -415,7 +496,7 @@ export function LoungeLessonSheet({ tutorName, roomId, lesson, confusion, casual
             <span>묶어 보기</span>
             {groupings.map(([id, label]) => <button key={id} type="button" aria-pressed={groupBy === id} className={groupBy === id ? 'active' : ''} onClick={() => setGroupBy(id)}>{label}</button>)}
           </div>
-          <p className="lounge-memory-note">수업 순서: {marks ? '★ 우선 학습 → ' : ''}1순위 → 2순위 → 3순위, 같은 순위면 쉬운 레벨(B1 → B2 → C1)부터. {marks ? '★는 수업에서 직접 말하면(힌트 포함) 풀려요. 넘어가거나 답을 보고 말하면 그대로 남아요.' : ''}{lesson.enriching && <> <LoaderCircle size={12} className="lounge-spin" /> 순위·레벨을 매기는 중{lesson.enrichLeft ? ` (남은 ${lesson.enrichLeft}개)` : ''}…</>}</p>
+          <p className="lounge-memory-note">진도: {marks ? '★ 우선 학습 → ' : ''}아직 안 한 표현 6개 (1순위 → 2순위 → 3순위, 같으면 쉬운 레벨). 복습은 훑기·기한 지난 표현만. {marks ? '★는 수업에서 직접 말하면(힌트 포함) 풀려요. 넘어가거나 답을 보고 말하면 그대로 남아요.' : ''}{lesson.enriching && <> <LoaderCircle size={12} className="lounge-spin" /> 순위·레벨을 매기는 중{lesson.enrichLeft ? ` (남은 ${lesson.enrichLeft}개)` : ''}…</>}</p>
           {shown.length ? <div className="lounge-lesson-days">{days.map(([day, list], index) => {
             const open = dayOpen(day, index), studied = list.filter(loungeLessonStudied).length, first = groupBy === 'priority' ? 0 : list.filter(item => item.importance === 3 && !loungeLessonStudied(item)).length;
             return <section key={day || 'none'} className={`lounge-lesson-day${open ? ' open' : ''}`}>
@@ -427,6 +508,7 @@ export function LoungeLessonSheet({ tutorName, roomId, lesson, confusion, casual
             </section>;
           })}</div>
             : <p className="lounge-memory-empty">{items.length ? '이 보기에 맞는 표현이 없어요.' : `아직 표현이 없어요. '1 학습할 것 넣기'에서 넣거나, 그냥 수업을 시작하면 ${koreanSubject(tutorName)} 레벨에 맞는 표현을 골라 와요.`}</p>}
+          </>}
         </div>}
         {tab === 'notes' && <div className="lounge-memory-panel">
           <p className="lounge-memory-note">수업에서 내가 한 말을 목표 레벨로 고친 문장이에요. 다시 써 볼 만한 표현은 학습 목록에도 넣어 두었어요.{casual ? ' 친한 친구한테 하는 말투로 바꾼 문장도 함께 적어요.' : ''}</p>

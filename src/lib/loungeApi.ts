@@ -301,6 +301,11 @@ export const startLoungeTraining = (roomId: string, setup: Record<string, unknow
 /** 영어 수업 학습 보드: an expression's situation written over, or taken off with an empty one. */
 export const requestLoungeLessonSituationEdit = (roomId: string, itemId: string, situation: string) => apiRequest({ action: 'lesson-situation-edit', roomId, itemId, situation }) as Promise<{ ok: boolean }>;
 export const requestLoungeLessonEnrich = (roomId: string) => apiRequest({ action: 'lesson-enrich', roomId }) as Promise<{ updated: number }>;
+/** 영어 수업: start today's 진도 or 복습 queue. */
+export const requestLoungeLessonMode = (roomId: string, mode: 'learn' | 'review') => apiRequest({ action: 'lesson-mode', roomId, mode }) as Promise<{ state: unknown; mode: 'learn' | 'review' }>;
+/** 영어 수업 학습 보드: 지난 표현 훑기 results (알고 있음→내 것 / 헷갈림 / 모름 / 삭제). */
+export const requestLoungeLessonSkim = (roomId: string, verdicts: Array<{ id: string; verdict: 'known' | 'unsure' | 'unknown' | 'delete' }>) =>
+  apiRequest({ action: 'lesson-skim', roomId, verdicts }) as Promise<{ known: number; queued: number; deleted: number; skim: string[]; state: unknown }>;
 export const suggestLoungeReplies = (roomId: string) => apiRequest({ action: 'replies', roomId }) as Promise<{ replies?: string[] }>;
 /**
  * A photo from the character in the member's one-to-one room: `request` when the member asked, `character` when the
