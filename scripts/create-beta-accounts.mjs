@@ -42,8 +42,8 @@ if (!password) {
 }
 
 const accounts = [
-  { email: 'beta13@saseok.kr', password, nickname: 'beta13', gender: 'undisclosed', kind: 'beta', note: 'beta13 tester' },
-  { email: 'adult13@saseok.kr', password, nickname: 'adult13', gender: 'undisclosed', kind: 'adult', note: 'adult13 closest-stage tester' },
+  { email: 'beta14@saseok.kr', password, nickname: 'beta14', gender: 'undisclosed', kind: 'beta', note: 'beta14 tester' },
+  { email: 'adult14@saseok.kr', password, nickname: 'adult14', gender: 'undisclosed', kind: 'adult', note: 'adult14 closest-stage tester' },
 ];
 
 async function rest(path, init = {}) {
@@ -126,7 +126,7 @@ async function ensureAdultVerification(userId) {
 
 async function main() {
   console.log('Supabase:', base);
-  console.log('LOUNGE_ADULT_MODE_USERS contains adult13?', (process.env.LOUNGE_ADULT_MODE_USERS || '').toLowerCase().includes('adult13@saseok.kr'));
+  console.log('LOUNGE_ADULT_MODE_USERS contains adult14?', (process.env.LOUNGE_ADULT_MODE_USERS || '').toLowerCase().includes('adult14@saseok.kr'));
   console.log('LOUNGE_ADULT_MODE_USERS sample emails:', (process.env.LOUNGE_ADULT_MODE_USERS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean).map(e => e.replace(/^(.).+(@.+)$/, '$1***$2')).join(', ') || '(empty)');
 
   for (const account of accounts) {

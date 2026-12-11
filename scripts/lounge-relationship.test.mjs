@@ -706,6 +706,7 @@ test('a beta account that tests the closest stage starts every character there, 
   }
   assert.equal(relationship.startsAtClosestStage({ id: 'x', email: 'Adult05@Saseok.kr' }), true);
   assert.equal(relationship.startsAtClosestStage({ id: 'x', email: 'adult13@saseok.kr' }), true);
+  assert.equal(relationship.startsAtClosestStage({ id: 'x', email: 'adult14@saseok.kr' }), true);
   assert.equal(relationship.startsAtClosestStage({ id: 'x', email: 'beta05@saseok.kr' }), false);
   // 2026-11-28: adult06 and adult07 start there too, and adult08 since 2026-12-02; beta06 to beta08 do not.
   for (const email of ['adult06@saseok.kr', 'ADULT07@saseok.kr', 'adult08@saseok.kr', 'adult09@saseok.kr', 'adult10@saseok.kr', 'adult11@saseok.kr', 'adult12@saseok.kr']) assert.equal(relationship.startsAtClosestStage({ id: 'x', email }), true, email);
