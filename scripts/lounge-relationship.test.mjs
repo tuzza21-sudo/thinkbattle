@@ -701,6 +701,7 @@ test('a beta account that tests the closest stage starts every character there, 
   }
   assert.equal(relationship.startsAtClosestStage({ id: 'x', email: 'Adult05@Saseok.kr' }), true);
   assert.equal(relationship.startsAtClosestStage({ id: 'x', email: 'adult13@saseok.kr' }), true);
+  assert.equal(relationship.startsAtClosestStage({ id: 'x', email: 'adult14@saseok.kr' }), true);
   assert.equal(relationship.startsAtClosestStage({ id: 'x', email: 'beta05@saseok.kr' }), false);
   assert.equal(relationship.startsAtClosestStage({ id: 'abc', email: 'other@example.com' }, { LOUNGE_CLOSEST_START_USERS: 'ABC, nobody@x.y' }), true, 'more accounts by the environment');
   assert.equal(relationship.startsAtClosestStage(undefined), false);
