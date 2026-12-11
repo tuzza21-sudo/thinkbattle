@@ -121,5 +121,21 @@
       "file": "host-influencer-work-v1.webp",
       "prompt": "{{common}} The same glamorous Korean woman, exactly the same face as the portrait, at work directing a fashion shoot in a bright white photo studio: she leans over a laptop on a tall table beside a softbox light, pointing at a row of photo thumbnails on the screen with one perfectly manicured finger, a clothing rack with neatly hung jackets and a reflector behind her. Same black tailored jacket over the ivory silk top, sleeves pushed up a little, hair tucked behind one ear. She has just glanced up at the camera mid-sentence with a sharp, slightly amused look, as if about to say the light is wrong. Clean, bright, professional studio light. Nothing readable on any screen, sign or paper."
     }
+  },
+  "soyul": {
+    "portrait": {
+      "file": "host-soyul-v1.webp",
+      "prompt": "{{common}} A strikingly beautiful fictional Korean woman aged thirty-four with a calm, intelligent sommelier presence: soft oval face, luminous clear skin with a natural glow, large dark almond eyes with a quiet knowing warmth, finely arched brows, a small straight nose, and softly tinted rose lips in a subtle mid-conversation smile. Long glossy black hair loosely swept to one side past the shoulders with a few soft strands near the cheek, thin gold hoop earrings, wearing a fitted black shirt under a dark charcoal apron with a faint wine stain near the hem. Poised, warm and quietly confident behind a bar. Background: a softly blurred intimate wine bar at night with warm amber lamps, wooden shelves of bottles out of focus, deep burgundy and gold bokeh. Soft flattering amber key light with a gentle rim on the hair. Elegant magazine-portrait quality, tasteful and not provocative."
+    },
+    "full": {
+      "portrait": "host-soyul-v1.webp",
+      "file": "host-soyul-full-v1.webp",
+      "prompt": "{{common}} Same Korean woman as the portrait, aged thirty-four, long black hair loosely swept to one side, thin gold hoop earrings. She wears the same fitted black shirt under a dark charcoal apron over slim black trousers and simple dark flat shoes, a slim wristwatch. She stands behind a wooden wine-bar counter with bottles softly blurred on shelves behind her, one hand resting lightly on the counter and the other holding a clean wine glass by the stem, turned slightly toward the camera with a calm welcoming half-smile. Warm amber bar lighting, intimate night atmosphere."
+    },
+    "work": {
+      "portrait": "host-soyul-v1.webp",
+      "file": "host-soyul-work-v1.webp",
+      "prompt": "{{common}} Same Korean woman as the portrait, aged thirty-four sommelier mid-task. She wears the same fitted black shirt and dark charcoal apron over slim black trousers and dark flat shoes. She stands behind a dimly lit wine-bar counter pouring red wine into a clear glass, focused gentle expression, warm amber light catching the stream of wine. Wooden shelves of bottles softly blurred behind her, a linen cloth on the counter. Nothing readable on any sign, label or paper."
+    }
   }
 }

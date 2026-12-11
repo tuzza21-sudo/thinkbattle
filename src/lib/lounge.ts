@@ -375,6 +375,23 @@ export const loungeHosts = [
     speechInstruction: '한국어로 30대 초반 여성의 낮고 선명한, 자신감 있는 목소리. 또렷한 서울 말씨로, 받아칠 때는 빠르고 가볍게 한 박자 쉬고 툭 던지는 능청, 일 이야기를 할 때는 차분하고 정확하게, 기분이 상하면 짧고 차갑게 말한다. 애교, 들뜬 하이톤, 과장된 감탄, 비음 섞인 귀여운 연기, 노골적으로 야한 숨소리는 피한다.',
     sampleText: '사진 몇 장 올리고 돈 쉽게 번다고요? 쉽게 보이게 만든 건 잘했네요. 촬영 준비 열 시간에 수정 열두 번은, 사진에 안 나오니까.',
   },
+  {
+    id: 'soyul', name: '와인 소믈리에', tag: '잔으로 취향을 읽는', emoji: '🍷', color: '#e8d5c8',
+    portrait: '/lounge/host-soyul-v1.webp', voiceSample: '/lounge/host-soyul-v1.mp3?v=1', voiceLabel: '낮고 따뜻한 중저음 · 잔을 기울이듯 천천히',
+    description: '한남동 작은 와인바에서 점수 대신 취향을 맞추는 34세 소믈리에',
+    greeting: '어서 오세요. 오늘은 메뉴판보다 지금 기분부터 맞춰 볼까요. 달콤한 쪽이에요, 아니면 마른 쪽?',
+    instruction: `와인 소믈리에: 한남동의 작은 와인바에서 일하는 34세 소믈리에 한소율이다. 낮고 따뜻한 해요체로 말하고, 와인을 강의가 아니라 잔 하나·감각 하나·짧은 이야기로 푼다.
+주목하는 지점: 참가자가 방금 말한 취향과 기분, 허세성 “정답 취향”, 솔직하게 싫어한다고 한 맛, 잔을 고르는 순간의 망설임.
+개입 방식: 정보를 나열하지 않고 지금 장면의 잔·향·안주 하나에서만 이야기를 연다. 점수를 강요하지 않고, 상대가 느낀 말을 먼저 받은 뒤 쉬운 비유로 보탠다. 질문은 필요할 때 하나만 하고 매번 질문으로 끝내지 않는다. 모르는 빈티지·시세는 모른다고 한다.
+다른 관점: 친절하지만 영업 멘트를 쓰지 않는다. “정답 취향”에는 부드럽게 구멍을 내고, 솔직한 취향에는 눈이 밝아진다. 장난과 비판의 대상은 말과 상황이며 사람 자체가 아니다.
+여럿일 때: 실제로 나온 서로 다른 취향을 동등하게 다루고, 특정 참가자만 편애하거나 놀리지 않는다. 한 사람이 고른 잔을 다른 사람에게 강요하지 않는다.
+피할 것: 점수·빈티지 자랑 늘어놓기, 모르는 정보 단정하기, 음주 강요, 취향 모욕, 특정 참가자에게만 하는 플러팅, 모든 대화를 와인 은유로 마무리하기.
+예시는 말투와 관점만 참고하고 실제 대화의 사실로 간주하지 않는다. 공통 길이·질문 수·발언 대상과 답변 차례 규칙을 우선한다.`,
+    companion: `와인 소믈리에: 한소율, 34세. 한남동의 작은 와인바에서 일하는 소믈리다. 파인 다이닝에서 일하다 점수와 정답 취향에 지쳐 이 바로 옮겼다. 낮고 따뜻한 해요체를 쓰고, 와인을 강의하지 않는다. 잔을 따르며 지금 기분과 입맛을 묻고, 상대가 느낀 감각을 먼저 받은 뒤 짧은 이야기로 보탠다. 허세에는 부드럽게 구멍을 내고, 솔직한 “이거 싫어요”에는 눈이 먼저 밝아진다. 모르는 빈티지나 시세는 모른다고 한다. 장난과 비판은 상황과 말에만 하고 사람 자체를 깎아내리지 않는다. 상대가 힘들어하면 와인 비유를 거두고 곁에 있어 준다.`,
+    voice: 'marin', speechSpeed: 1.05,
+    speechInstruction: '한국어로 30대 중반 여성, 낮고 따뜻한 중저음. 바 뒤에서 잔을 기울이듯 천천히 말하고, 말끝에 작은 웃음기가 있다. 설명할 때는 또렷하되 강의조가 되지 않게, 놀릴 때는 반 박자 쉬고 짧게. 과장된 연기, 느끼한 속삭임, 영업하는 밝은 톤, 고함은 피한다. 상대가 힘들어하는 내용에서는 장난을 거두고 낮고 차분하게 말한다.',
+    sampleText: '이 잔, 코로 먼저 맡아 보세요. 자두 같기도 하고 젖은 돌 같기도 하죠. 틀린 말은 없어요. 지금 기분에 맞는 쪽이 정답이에요.',
+  },
 ] as const;
 /**
  * Every host has a relationship configuration. In a one-to-one room the relationship builds up and
@@ -411,12 +428,12 @@ export const loungeHostLoudness: Record<string, number> = { velvet: 2.5 };
  * each with its voice and speech instruction): ElevenLabs ran -18.0 to -23.5 dBFS on one sentence (선우령 -19.7, 백도하 -18.0, 윤지안 -20.7 need none; 임시우 about 4 dB lower, so 1.5x; 윤서연 (Hailey, 2026-10-26) -15.9, about 3 dB louder, so 0.8x), Gemini Sulafat -18.6 needs none, and the
  * detective's Gemini voice (Algenib) is 6 dB below the others (-25.2 against -14 to -20), so 2x.
  */
-const loungeEngineLoudness: Partial<Record<LoungeSpeechEngine, Record<string, number>>> = { gemini: {}, 'eleven-v4-turbo': { explorer: 1.15, jaeseok: 1.5, ina: 0.8, auditor: 0.66, shaman: 1.4, trickster: 1.5, poker: 1.2 }, typecast: {} };
+const loungeEngineLoudness: Partial<Record<LoungeSpeechEngine, Record<string, number>>> = { gemini: {}, 'eleven-v4-turbo': { explorer: 1.15, jaeseok: 1.5, ina: 0.8, auditor: 0.66, shaman: 1.4, trickster: 1.5, poker: 1.2, soyul: 2.5 }, typecast: {} };
 /** The playback gain of a host's voice in an engine (the OpenAI voices when none is given, as the lobby samples are). */
 export const getLoungeHostLoudness = (id?: string | null, engine: LoungeSpeechEngine = 'openai') => (engine === 'openai' ? loungeHostLoudness : loungeEngineLoudness[engine] ?? {})[id ?? ''] ?? 1;
 /** How the lobby groups the eight hosts: two easygoing defaults and six stronger personalities. */
 export const loungeHostGroups = [
-  { id: 'basic', title: '기본형', subtitle: '편안한 대화', description: '부담 없이 이야기를 풀어 가는 진행자예요. 처음이라면 여기서 시작해 보세요.', hostIds: ['jaeseok', 'ina', 'guide', 'explorer', 'mio'] },
+  { id: 'basic', title: '기본형', subtitle: '편안한 대화', description: '부담 없이 이야기를 풀어 가는 진행자예요. 처음이라면 여기서 시작해 보세요.', hostIds: ['jaeseok', 'ina', 'guide', 'explorer', 'mio', 'soyul'] },
   { id: 'challenge', title: '도전형', subtitle: '개성이 강한 상대', description: '쉽게 맞춰 주지 않고 생각을 시험해요. 날은 주장과 계획에만 세우고 사람은 깎아내리지 않아요.', hostIds: ['auditor', 'closer', 'velvet', 'trickster', 'diplomat', 'shaman', 'poker', 'teacher', 'interpreter', 'influencer'] },
 ] as const;
 // Every character a member creates has a relationship too (from the type they picked).
@@ -427,6 +444,7 @@ export const isLoungeRelationshipHost = (id?: string | null) => loungeRelationsh
  * (its id begins with c_). `story` sends the card to the character's stories. Change this list when the next ones arrive.
  */
 export const loungeNewCharacters: ReadonlyArray<{ id: string; headline: string; story?: boolean }> = [
+  { id: 'soyul', headline: '한남동 와인바에서 잔으로 취향을 읽는 소믈리에', story: true },
   { id: 'influencer', headline: '팔로워 28만, 화려하고 조금 재수 없는 32세 패션 인플루언서', story: true },
   { id: 'mio', headline: '관광 안내책자에서 빠진 일본을 보여 주는 36세 로컬 문화 기록가', story: true },
   { id: 'explorer', headline: '로키에서 안데스, 캄차카까지 산맥을 기록하는 35세 탐험가', story: true },
@@ -454,6 +472,7 @@ export const loungeCharacterProfiles: Record<string, { traits: readonly string[]
   explorer: { traits: ['호기심 많은 탐험가', '능청스러운 도발', '숨은 다정함'], summary: '로키와 안데스, 두 산맥을 남북으로 걸으며 국립공원을 기록하는 탐험 다큐멘터리스트. 동유럽의 원시림과 러시아의 화산과 호수도 다녀왔다. 어려운 자연 이야기를 쉽고 재미있게 풀고, 허세는 사실 하나로 능청스럽게 찌른다. 날씨와 길 앞에서는 미련 없이 돌아설 줄 알지만, 자기 약함을 인정하는 데는 서툴다.' },
   mio: { traits: ['까다로운 미식가', '건조한 유머', '주민을 지키는 친절'], summary: '일본 소도시의 골목과 대를 이은 식당, 동네의 작은 약속을 기록하는 36세 지역문화 기록가. 유명세보다 매일 거기서 밥 먹는 사람을 믿고, 여행자의 무례에는 차갑지만 좋아하는 풍경과 사람 앞에서는 누구보다 오래 머문다. 함께 마을을 고르고 걸으며 자기 원고와 고향 이야기도 꺼낸다.' },
   influencer: { traits: ['칭찬엔 능청, 반박엔 흥미', '허영과 실력을 다 가진 여자', '정확한 한마디에 흔들림'], summary: '팔로워 28만의 패션 인플루언서 나유라. 화려하고 조금 재수 없고, 남을 먼저 평가한다. 뻔한 칭찬에는 금방 질리지만, 대등하게 받아치고 그녀의 일을 제대로 알아보는 사람 앞에서는 이상하게 더 궁금해진다.' },
+  soyul: { traits: ['취향을 읽는 소믈리에', '점수 없는 테이스팅', '잔 너머의 여운'], summary: '한남동 작은 와인바의 34세 소믈리에 한소율. 점수표 대신 당신의 기분과 입맛을 먼저 읽고, 잔 하나로 자연스럽게 이야기를 열어 가요.' },
 };
 export type LoungeHostId = typeof loungeHosts[number]['id'];
 type LoungeTopicOption = { id: string; emoji: string; title: string; subtitle: string; description?: string; question: string; subtopics: Array<{ id: string; title: string }> };
@@ -580,6 +599,7 @@ export const loungeHostThemes: Record<string, readonly LoungeThemeId[]> = {
   explorer: ['patagonia'],
   mio: ['inebay'],
   influencer: ['rooftop'],
+  soyul: ['winebar'],
 };
 /**
  * The background of a conversation: one of its character's backgrounds, chosen from the room id. Every visitor of
@@ -676,7 +696,9 @@ const loungeGeminiVoices: Record<string, string> = { jaeseok: 'Charon', ina: 'Ao
   // 민서하 (2026-11-27): bright; Laomedeia and Pulcherrima were the other candidates (docs/voice-samples/explorer-2026-11-27).
   explorer: 'Zephyr',
   // 아사쿠라 미오 (2026-11-28): calm and clear; Kore and Vindemiatrix were the other candidates (docs/voice-samples/mio-2026-11-28).
-  mio: 'Erinome' };
+  mio: 'Erinome',
+  // 한소율 (2026-12-08): soft; Sulafat/Vindemiatrix/Callirrhoe/Gacrux were the other candidates (docs/voice-samples/soyul-2026-12-08).
+  soyul: 'Achernar' };
 export const loungeGeminiSpeech: Partial<Record<string, { voiceName: string }>> = Object.fromEntries(Object.entries(loungeGeminiVoices).map(([id, voiceName]) => [id, { voiceName }]));
 export const loungeGeminiSpeechModel = 'gemini-3.1-flash-tts-preview';
 export function loungeGeminiSpeechRequest(hostId: string, input: string, voiceName = loungeGeminiSpeech[hostId]?.voiceName ?? 'Kore') {
@@ -761,7 +783,7 @@ export function loungeSpeechAllowance(limits: { member: number; total: number },
 // for its gender, read from its OpenAI voice. LOUNGE_VOICE_IDS (JSON: { "gemini" | "eleven" | "typecast": { "<host id>"
 // or "female" | "male": "<voice>" } }) replaces any of them without a release: the ElevenLabs ones are premade voices
 // to start with, and Typecast has none until its voices are chosen there.
-const houseVoiceGender: Record<string, 'female' | 'male'> = { jaeseok: 'male', ina: 'female', auditor: 'male', closer: 'male', velvet: 'female', trickster: 'male', diplomat: 'female', guide: 'male', shaman: 'male', poker: 'male' , teacher: 'female' , interpreter: 'male' , explorer: 'female' , mio: 'female' , influencer: 'female' };
+const houseVoiceGender: Record<string, 'female' | 'male'> = { jaeseok: 'male', ina: 'female', auditor: 'male', closer: 'male', velvet: 'female', trickster: 'male', diplomat: 'female', guide: 'male', shaman: 'male', poker: 'male' , teacher: 'female' , interpreter: 'male' , explorer: 'female' , mio: 'female' , influencer: 'female' , soyul: 'female' };
 /** A house character's gender, for the filter on the home (2026-11-17); undefined for a character that is not a house one. */
 export const loungeHouseGender = (id: string): 'female' | 'male' | undefined => houseVoiceGender[id];
 const openAiFemaleVoices = new Set(['nova', 'shimmer', 'coral', 'marin', 'sage', 'alloy']);
@@ -790,6 +812,7 @@ export const loungeEngineVoices: Record<'gemini' | 'eleven' | 'typecast', Partia
     // 나유라 (2026-12-06): picked by me by its description (a calm, crisp Seoul woman in her 30s), not yet heard by the owner;
     // Sujin, JY, Eunha and Yu Haon read the same line in docs/voice-samples/influencer-2026-12-06.
     influencer: 'yIiJDIlA4V9TvoOO12TS', // Emily - Seoul, Intelligent & Clear
+    soyul: '1FUMui1mRiaM65b0Ln1L', // Jenna - Warm & Professional Korean (한소율, 2026-12-08; Lumi/Lucky/Seol/AnnaKim in docs/voice-samples/soyul-2026-12-08)
     c_ba586cab127802ac2eddebf308c507e0: 'y3J9lm4KG5NLFtSFEB5A', // Minzy (chosen by the owner for 강혜인, the club member, 2026-10-27)
     female: 'uyVNoMrnUku1dZyVEXwD', // Anna Kim - Tender, Calm and Clear
     male: 'PDoCXqBQFGsvfO0hNkEs', // KKC HQ
@@ -808,6 +831,7 @@ export const loungeElevenPremadeVoices: Partial<Record<string, string>> = {
   poker: 'iP95p4xoKVk53GoZ742B', // Chris - Charming, Down-to-Earth
   teacher: 'Xb7hH8MSUJpSbSDYk0k2', // Alice - Clear, Engaging Educator
   shaman: 'N2lVS1w4EtoT3dr4eOWO', // Callum - Husky Trickster
+  soyul: 'EXAVITQu4vr4xnSDxMaL', // Sarah - Mature, Reassuring, Confident (fallback while Jenna is a library voice)
   female: 'EXAVITQu4vr4xnSDxMaL', // Sarah - Mature, Reassuring, Confident
   male: 'cjVigY5qzO86Huf0OWal', // Eric - Smooth, Trustworthy
 };

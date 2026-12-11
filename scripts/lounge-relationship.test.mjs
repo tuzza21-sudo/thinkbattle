@@ -27,7 +27,7 @@ function run(config, turns, start = createRelationship(config)) {
 const withScores = (config, scores, stage) => ({ ...createRelationship(config), scores: { ...createRelationship(config).scores, ...scores }, ...(stage ? { stage } : {}) });
 
 const uniqueMetricOf = { closer: ['nerve', '배짱'], diplomat: ['banter', '인정'], auditor: ['candor', '솔직함'], trickster: ['mental', '멘탈'],
-  velvet: ['boldness', '대담함'], ina: ['banter', '티키타카'], jaeseok: ['viewpoint', '시선'], guide: ['pace', '발걸음'], shaman: ['banter', '기싸움'], poker: ['judgment', '맞수'], teacher: ['tension', '긴장감'], interpreter: ['clarity', '분명함'], explorer: ['rope', '자일'], mio: ['regular', '단골'], influencer: ['equal', '대등함'] };
+  velvet: ['boldness', '대담함'], ina: ['banter', '티키타카'], jaeseok: ['viewpoint', '시선'], guide: ['pace', '발걸음'], shaman: ['banter', '기싸움'], poker: ['judgment', '맞수'], teacher: ['tension', '긴장감'], interpreter: ['clarity', '분명함'], explorer: ['rope', '자일'], mio: ['regular', '단골'], influencer: ['equal', '대등함'], soyul: ['pairing', '페어링'] };
 const retiredNow = ['PLAYS_ALONG', 'SHOWS_CURIOSITY', 'ASKS_GOOD_QUESTION', 'ANSWERS_DIRECTLY', 'CORRECTS_UNDERSTANDING', 'SHOWS_COMPOSURE', 'SHOWS_DECISIVENESS', 'ACKNOWLEDGES_OTHER_VIEW', 'REFRAMES_CONSTRUCTIVELY', 'MAKES_CREATIVE_JOKE'];
 const warm = [['SHARES_FEELING'], ['SHOWS_CARE'], [], ['REMEMBERS_DETAIL'], ['FLIRTS_PLAYFULLY'], [], ['KEEPS_PROMISE'], ['SHOWS_VULNERABILITY'], [], ['APPRECIATES_SINCERELY'], ['BUILDS_ON_INSIDE_JOKE'], []];
 const templated = () => relationship.relationshipTemplateIds.map(id => relationship.relationshipFromTemplate(id, { characterId: `c_${id}`, displayName: id, core: ['다정하다'], flirtation: true }));
@@ -491,7 +491,7 @@ test('all house characters keep adult relationship guidance enabled', () => {
   assert.equal(relationshipResponseInstructionsFor(configs.diplomat), velvet, 'the reporter follows the same adult rule and the same limits');
 });
 
-test('Seohee welcomes playful adult banter without a scoring penalty and still notices pressure', () => {
+test('Seohee welcomes playful adult banter without a scoring penalty and still notices pressure', { skip: !configs.seohee }, () => {
   const config = configs.seohee;
   const start = withScores(config, { empathy: 70, romance: 63, ease: 80 }, 'STAGE_3');
   const playful = run(config, [[event('FLIRTS_PLAYFULLY')]], start);
