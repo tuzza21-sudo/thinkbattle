@@ -8,7 +8,7 @@ import { ProfileCompletionDialog } from './components/ProfileCompletionDialog';
 import { BetaRecruitPopup } from './components/BetaRecruitPopup';
 import { listenForAppAuthReturn } from './lib/nativeApp';
 import { listenForPushTaps } from './lib/appPush';
-import { incomingLoungeRing, listenForIncomingCalls } from './lib/appIncomingCall';
+import { incomingLoungeRing, listenForIncomingCalls, rememberCallReceivedAt } from './lib/appIncomingCall';
 import { AppPushBanner } from './components/AppPushBanner';
 import { captureMetaClickId, initMetaPixel, trackMetaOnce, trackMetaPageView } from './lib/metaPixel';
 import { captureFirstTouch, saveFirstTouch } from './lib/attribution';
@@ -68,6 +68,7 @@ function App() {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const openIncomingCall = useEffectEvent((room: string, ring: string, receivedAt: number) => {
+    rememberCallReceivedAt(receivedAt);
     navigate(`/lounge/${room}?ring=${ring}`, { replace: true, state: { callReceivedAt: receivedAt } });
   });
   const normalizedPath = pathname.replace(/\/$/, '') || '/';

@@ -55,7 +55,7 @@ import type { LoungeTravelTripId } from '../lib/loungeClassContent';
 import { isLoungeTrainer, loungeTrainingKindOf, type LoungeTrainingKind } from '../lib/loungeTraining';
 import { isLoungeTutor } from '../lib/loungeLesson';
 import { LoungeCallScheduleSheet } from './LoungeCallScheduleSheet';
-import { incomingCallEnded, incomingLoungeRing } from '../lib/appIncomingCall';
+import { incomingCallEnded, incomingLoungeRing, readCallReceivedAt } from '../lib/appIncomingCall';
 import { answerLoungeCall, disconnectLoungeCall, endLoungeCall, getLoungeCalls, requestLoungeCallGreeting } from '../lib/loungeApi';
 import { loungeCallCasualGreetings, loungeCallGreetings, loungeCallGreetingUrl } from '../lib/loungeScheduledCall';
 import { LoungeAfterTalk, LoungeFriendsPage, LoungeProfileCard } from './LoungeSocial';
@@ -130,7 +130,7 @@ export function LoungePage(props: Props) {
   const { roomId, characterId, spaceId, entry, editId } = useParams();
   const location = useLocation();
   const incomingRing = incomingLoungeRing(roomId, location.search);
-  const callReceivedAt = (location.state as { callReceivedAt?: number } | null)?.callReceivedAt;
+  const callReceivedAt = (location.state as { callReceivedAt?: number } | null)?.callReceivedAt ?? readCallReceivedAt();
   const creating = location.pathname === '/lounge/create' || Boolean(editId);
   const introduction = roomId === 'about';
   const friendsPage = roomId === 'friends';

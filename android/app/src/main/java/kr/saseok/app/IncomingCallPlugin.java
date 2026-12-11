@@ -3,9 +3,11 @@ package kr.saseok.app;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+import android.webkit.WebView;
 
 import androidx.core.app.NotificationManagerCompat;
 
@@ -18,6 +20,9 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 /** What the page needs for scheduled calls (src/lib/appIncomingCall.ts): the answered call, and the permissions. */
 @CapacitorPlugin(name = "IncomingCall")
 public class IncomingCallPlugin extends Plugin {
+    private static final String PREFS = "saseok-incoming-call";
+    private static final String KEY_RING = "pending_ring";
+    private static final String KEY_ROOM = "pending_room";
     private static String pendingRing;
     private static String pendingRoom;
     private static IncomingCallPlugin instance;
@@ -25,24 +30,55 @@ public class IncomingCallPlugin extends Plugin {
     @Override
     public void load() {
         instance = this;
+        // Cold start: 받기 may have stored the call before the bridge was ready.
+        SharedPreferences prefs = getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if (pendingRing == null) pendingRing = prefs.getString(KEY_RING, null);
+        if (pendingRoom == null) pendingRoom = prefs.getString(KEY_ROOM, null);
     }
 
     /** 받기 was pressed: kept until the page takes it (the app may only be starting). */
-    static void answered(String ring, String room) {
+    static void answered(Context context, String ring, String room) {
+        if (ring == null || room == null || ring.isEmpty() || room.isEmpty()) return;
         pendingRing = ring;
         pendingRoom = room;
-        if (instance != null) instance.notifyListeners("callAccepted", new JSObject());
+        context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY_RING, ring).putString(KEY_ROOM, room).apply();
+        if (instance != null) {
+            instance.notifyListeners("callAccepted", new JSObject());
+            // Belt-and-suspenders when the JS listener is not attached yet: push the room URL into the WebView.
+            instance.bridgeToCall(room, ring);
+        }
+    }
+
+    private void bridgeToCall(String room, String ring) {
+        try {
+            WebView web = getBridge() != null ? getBridge().getWebView() : null;
+            if (web == null) return;
+            String js = "window.dispatchEvent(new CustomEvent('saseok-incoming-call',{detail:{room:"
+                + jsonString(room) + ",ring:" + jsonString(ring) + "}}));";
+            web.post(() -> web.evaluateJavascript(js, null));
+        } catch (RuntimeException ignored) {
+            // The page still polls takePendingCall.
+        }
+    }
+
+    private static String jsonString(String value) {
+        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
     @PluginMethod
     public void takePendingCall(PluginCall call) {
         JSObject result = new JSObject();
-        if (pendingRing != null) {
-            result.put("ring", pendingRing);
-            result.put("room", pendingRoom);
+        SharedPreferences prefs = getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String ring = pendingRing != null ? pendingRing : prefs.getString(KEY_RING, null);
+        String room = pendingRoom != null ? pendingRoom : prefs.getString(KEY_ROOM, null);
+        if (ring != null && room != null) {
+            result.put("ring", ring);
+            result.put("room", room);
+            pendingRing = null;
+            pendingRoom = null;
+            prefs.edit().remove(KEY_RING).remove(KEY_ROOM).apply();
         }
-        pendingRing = null;
-        pendingRoom = null;
         call.resolve(result);
     }
 
