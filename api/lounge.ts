@@ -1075,13 +1075,13 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
       const base = prior?.day === today
         ? { ...prior, skim: skim.slice(0, 40) }
         : { kind: 'lesson' as const, day: today, phase: 'warmup' as const, queue: [] as string[], done: [] as Array<{ id: string; verdict: string }>, kept: 0, turns: 0, since: now.toISOString(), order: loungeLessonPlanOrder, mode: 'review' as LoungeLessonMode, skim: skim.slice(0, 40) };
+      const dropCurrent = Boolean(prior?.day === today && prior.current && gone.has(prior.current.id));
       const state = {
         ...base,
         queue: (base.queue ?? []).filter(id => !gone.has(id)),
-        ...(base.current && gone.has(base.current.id) ? { current: undefined } : {}),
         skim: skim.slice(0, 40),
       };
-      if (!state.current) delete (state as { current?: unknown }).current;
+      if (dropCurrent || !('current' in state) || !state.current) delete (state as { current?: unknown }).current;
       const saved = await fetchTimed(`${url}/rest/v1/voice_lounge_rooms?id=eq.${encodeURIComponent(roomId)}`, { method: 'PATCH', headers: { ...serviceHeaders, Prefer: 'return=minimal' }, body: JSON.stringify({ story_state: state }) });
       if (!saved.ok) return json({ error: '복습 목록을 저장하지 못했어요.' }, 502);
       console.info('[Lounge lesson]', JSON.stringify({ skim: true, known, queued, deleted, skimLeft: state.skim?.length ?? 0 }));
