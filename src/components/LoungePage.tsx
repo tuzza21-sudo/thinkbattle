@@ -1217,13 +1217,28 @@ function LoungeRoomPage({ roomId, incomingRing, callReceivedAt, user, onGuestReq
         throw err;
       });
       incomingAnswer.current = answering;
-      void answering.then(result => {
+      void answering.then(async result => {
         if (cancelled || endingIncoming.current) return;
         if (!result) throw new Error('이미 받았거나 종료된 전화예요.');
         joined = true;
         incomingMessageStart.current = result.latestMessage;
         newCall.current = !result.greeted;
-        setRoom(result.room);
+        let accepted = result.room;
+        // English lesson schedules: chat + lesson cards, never LiveKit call mode.
+        if (isLoungeTutor(accepted.host_persona)) {
+          if (accepted.voice_on) {
+            await setLoungeVoice(roomId, false).catch(() => {});
+            accepted = { ...accepted, voice_on: false };
+          }
+          setRoom(accepted);
+          setIncomingAccepted(true);
+          setRinging(false);
+          setGreetingPending(false);
+          incomingCallEnded();
+          void refresh();
+          return;
+        }
+        setRoom(accepted);
         setIncomingAccepted(true);
         if (result.greeted) { setRinging(false); setGreetingPending(false); }
         // The accepted room is ready to connect. Members and chat history load alongside the call.
@@ -1791,8 +1806,9 @@ function LoungeRoomPage({ roomId, incomingRing, callReceivedAt, user, onGuestReq
     try { setError(''); await controlLounge(roomId, kind); if (kind === 'leave') { audio.disconnect(); navigate('/', user && !user.isAnonymous && room && room.capacity > 1 ? { state: { afterTalk: roomId } } : undefined); } else { const state = await loadLounge(roomId); setRoom(state.room); } }
     catch (err) { setError(errorText(err)); }
   };
-  if (incomingRing && (!incomingAccepted || !room || !user || chat || ended || incomingFailure)) {
-    const failure = incomingFailure || (!user || user.isAnonymous ? '로그인한 계정에서 전화를 받을 수 있어요.' : (chat && incomingAccepted) || ended ? '통화가 종료됐어요.' : error);
+  // Tutor lesson accept stays in chat (voice_on false): show RoomView + LoungeLessonBar, not the call shell.
+  if (incomingRing && (!incomingAccepted || !room || !user || (chat && !isLoungeTutor(room.host_persona)) || ended || incomingFailure)) {
+    const failure = incomingFailure || (!user || user.isAnonymous ? '로그인한 계정에서 전화를 받을 수 있어요.' : (chat && incomingAccepted && !isLoungeTutor(room?.host_persona)) || ended ? '통화가 종료됐어요.' : error);
     return <main className="lounge-room-main lounge-one-to-one lounge-call"><LoungeCall name="예약 전화" place="" remaining="" lobby connected={false} connecting={!failure} needsConnection error={failure} onHangUp={leaveIncomingCall} /></main>;
   }
   if (!user) return <main className="lounge-join-gate"><span>☕</span><h1>친구들과 가볍게 이야기해요.</h1><p>이름을 준비하고 대화방에 들어갈게요.</p><button className="lounge-primary" type="button" onClick={() => { void onGuestRequest().catch(err => setError(errorText(err))); }}>게스트로 참여하기 <ArrowRight size={17} /></button><button className="lounge-preview-button" type="button" onClick={onLoginRequest}>로그인해서 참여하기</button>{error && <p className="lounge-error" role="alert">{error}</p>}</main>;
