@@ -56,6 +56,8 @@ import { isLoungeTrainer, loungeTrainingKindOf, type LoungeTrainingKind } from '
 import { isLoungeTutor } from '../lib/loungeLesson';
 import { LoungeCallScheduleSheet } from './LoungeCallScheduleSheet';
 import { incomingCallEnded, incomingLoungeRing, readCallReceivedAt } from '../lib/appIncomingCall';
+import { startCallKeepAlive, stopCallKeepAlive } from '../lib/appCall';
+import { useScreenWakeLock } from '../lib/useScreenWakeLock';
 import { answerLoungeCall, disconnectLoungeCall, endLoungeCall, getLoungeCalls, requestLoungeCallGreeting } from '../lib/loungeApi';
 import { loungeCallCasualGreetings, loungeCallGreetings, loungeCallGreetingUrl } from '../lib/loungeScheduledCall';
 import { LoungeAfterTalk, LoungeFriendsPage, LoungeProfileCard } from './LoungeSocial';
@@ -444,6 +446,16 @@ function RoomView(props: RoomViewProps) {
     journalPanel.current?.focus({ preventScroll: true });
   }, [journalOpen]);
   const ended = props.status === 'ended';
+  // The lesson stays on the chat screen, so it never mounts LoungeCall. The same keep-alive and wake lock start here
+  // while the voice lesson is open, including while LiveKit is still connecting. The lock-screen call display ends
+  // with this hold, not at accept.
+  const lessonCallHold = Boolean(props.lessonTutor) && !props.chat && !props.preview && !ended;
+  useScreenWakeLock(lessonCallHold);
+  useEffect(() => {
+    if (!lessonCallHold) return;
+    void startCallKeepAlive();
+    return () => { void stopCallKeepAlive(); incomingCallEnded(); };
+  }, [lessonCallHold]);
   const solo = props.capacity === 1;
   // A table in a space: no turn order, no owner. Everyone has the microphone and AI help.
   const space = Boolean(props.topicPicker);
@@ -1227,7 +1239,7 @@ function LoungeRoomPage({ roomId, incomingRing, callReceivedAt, user, onGuestReq
         setIncomingAccepted(true);
         if (result.greeted) { setRinging(false); setGreetingPending(false); }
         // Tutor lessons keep voice_on (LiveKit) but RoomView shows chat+lesson cards instead of LoungeCall.
-        if (isLoungeTutor(result.room.host_persona)) incomingCallEnded();
+        // The lock-screen call display stays until that lesson call ends.
         // The accepted room is ready to connect. Members and chat history load alongside the call.
         void refresh();
       }).catch(err => { if (!cancelled) { setIncomingFailure(errorText(err)); incomingCallEnded(); } });

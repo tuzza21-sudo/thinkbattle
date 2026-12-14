@@ -222,6 +222,23 @@ function leaveIncomingFixture({ ticked = true, answered = Promise.resolve({ room
 }
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
+test('an accepted English lesson keeps the call display and starts the same hold as the call screen', () => {
+  const page = readFileSync(new URL('../src/components/LoungePage.tsx', import.meta.url), 'utf8');
+  const call = readFileSync(new URL('../src/components/LoungeCall.tsx', import.meta.url), 'utf8');
+  const accept = page.slice(page.indexOf('const accept = () => {'), page.indexOf('const acceptTimer'));
+  const accepted = accept.slice(accept.indexOf('void answering.then'), accept.indexOf('.catch(err => { if (!cancelled)'));
+  assert.match(accepted, /setIncomingAccepted\(true\)/);
+  assert.doesNotMatch(accepted, /incomingCallEnded/);
+  assert.match(accept, /\.catch\(err => \{ if \(!cancelled\) \{ setIncomingFailure\(errorText\(err\)\); incomingCallEnded\(\); \} \}\)/);
+  assert.match(page, /const lessonCallHold = Boolean\(props\.lessonTutor\) && !props\.chat && !props\.preview && !ended;/);
+  assert.match(page, /useScreenWakeLock\(lessonCallHold\);/);
+  assert.match(page, /if \(!lessonCallHold\) return;\s*void startCallKeepAlive\(\);\s*return \(\) => \{ void stopCallKeepAlive\(\); incomingCallEnded\(\); \};/);
+  assert.match(page, /!props\.lessonTutor\) \{/);
+  assert.match(call, /void startCallKeepAlive\(\);/);
+  assert.match(call, /useScreenWakeLock\(!props\.preview\);/);
+  assert.match(call, /return \(\) => \{ void stopCallKeepAlive\(\); incomingCallEnded\(\); \};/);
+});
+
 test('hanging up a picked-up call counts the time and ends the call before the chat opens', async () => {
   const { leave, steps } = leaveIncomingFixture();
   leave(); leave();
