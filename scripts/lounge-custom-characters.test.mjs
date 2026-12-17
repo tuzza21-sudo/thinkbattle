@@ -170,24 +170,16 @@ test('saving a hand-written sheet: the AI writes the empty tagline, look and gre
   assert.deepEqual(complete, ['lounge_character_review']);
 });
 
-test('portraits: a daily limit, only the character\'s own drafts can be chosen, uploads need consent and pass the checks', async () => {
+test('portraits: only the character\'s own drafts can be chosen, uploads need consent and pass the checks, and an upload is never counted', async () => {
   const own = url => url.includes('lounge_custom_characters?id=eq.') ? result([row]) : null;
-  // The AI portrait is off unless LOUNGE_CUSTOM_PORTRAIT_AI=on (it costs an image): members upload their own.
-  await run(async url => member(url) ?? Promise.reject(new Error('Must not reach the database or make an image')), async () => {
-    const response = await handler(request({ action: 'portrait', id }));
-    assert.equal(response.status, 403);
-    assert.equal((await response.json()).code, 'lounge_character_portrait_upload_only');
-  });
-  process.env.LOUNGE_CUSTOM_PORTRAIT_AI = 'on';
-  try {
-    await run(async url => member(url) ?? own(url) ?? (url.includes('claim_lounge_custom_portrait') ? result(false) : Promise.reject(new Error('Must not make an image'))), async () => {
-      const response = await handler(request({ action: 'portrait', id }));
-      assert.equal(response.status, 429);
-    });
-  } finally { delete process.env.LOUNGE_CUSTOM_PORTRAIT_AI; }
   await run(async url => member(url) ?? own(url) ?? Promise.reject(new Error('Unexpected')), async () => {
     assert.equal((await handler(request({ action: 'choose', id, path: `c_${'b'.repeat(32)}/draft-0123456789abcdef.webp` }))).status, 400, 'another character\'s draft');
     assert.equal((await handler(request({ action: 'upload', id, image: 'data:image/png;base64,AAAA' }))).status, 400, 'no consent');
+    assert.equal((await handler(request({ action: 'upload', id, consent: true, image: 'data:image/gif;base64,AAAA' }))).status, 400, 'only webp, jpg and png');
+  });
+  await run(async url => member(url) ?? own(url) ?? Promise.reject(new Error('Unexpected')), async () => {
+    const big = `data:image/png;base64,${Buffer.alloc(3_000_001).toString('base64')}`;
+    assert.equal((await handler(request({ action: 'upload', id, consent: true, image: big }))).status, 413, 'over 3 MB');
   });
   await run(async url => {
     const signed = member(url) ?? own(url); if (signed) return signed;
@@ -197,6 +189,163 @@ test('portraits: a daily limit, only the character\'s own drafts can be chosen, 
     const response = await handler(request({ action: 'upload', id, consent: true, image: 'data:image/png;base64,AAAA' }));
     assert.equal(response.status, 422);
   });
+  // A passing upload is stored and chosen without touching the monthly count.
+  const calls = [];
+  await run(async (url, init) => {
+    calls.push(url);
+    if (url.includes('/rest/v1/lounge_custom_characters?id=eq.') && init?.method === 'PATCH') return result([{ ...row, ...JSON.parse(init.body) }]);
+    const signed = member(url) ?? own(url); if (signed) return signed;
+    if (url.endsWith('/v1/moderations')) return result({ results: [{ flagged: false }] });
+    if (url.endsWith('/responses')) return result(modelOutput({ allowed: true, reason: '' }));
+    if (url.includes('/storage/v1/object/')) return result({});
+    throw new Error(`Unexpected ${url}`);
+  }, async () => {
+    const response = await handler(request({ action: 'upload', id, consent: true, image: 'data:image/png;base64,AAAA' }));
+    assert.equal(response.status, 200); assert.equal((await response.json()).character.portrait_source, 'upload');
+  });
+  assert.equal(calls.some(url => url.includes('/rpc/')), false, 'no use of the AI count');
+});
+
+/** A database that counts like the migration: a claim is refused at the limit and the check and the insert cannot interleave. */
+const portraitDatabase = (state = { used: 0, released: [], next: 0 }) => ({ state, handle: async (url, init) => {
+  if (url.includes('/rpc/lounge_custom_portrait_month_used')) return result(state.used);
+  if (url.includes('/rpc/claim_lounge_custom_portrait_month')) {
+    const args = JSON.parse(init.body); assert.equal(args.p_limit, 3); assert.equal(args.p_owner, 'owner');
+    if (state.used >= args.p_limit) return result({ state: 'limit', used: state.used, limit: args.p_limit });
+    state.used += 1; return result({ state: 'claimed', id: `use-${++state.next}`, used: state.used, limit: args.p_limit });
+  }
+  if (url.includes('/rpc/release_lounge_custom_portrait_month')) { state.released.push(JSON.parse(init.body).p_use); state.used -= 1; return result(true); }
+  return null;
+} });
+const ownRow = url => url.includes('lounge_custom_characters?id=eq.') ? result([row]) : null;
+const brief = { allowed: true, reason: '', appearance: 'A calm woman in her early thirties with a shoulder-length black bob, a loose grey knit sweater, tired but gentle eyes, a radio studio with warm lamps in the background.' };
+const portraitMock = (database, { image, imageStatus = 200, moderation = { results: [{ flagged: false }] }, briefOutput = brief, storage = true, seen = {} } = {}) => async (url, init) => {
+  const signed = member(url) ?? ownRow(url) ?? await database.handle(url, init); if (signed) return signed;
+  if (url.endsWith('/responses')) { seen.brief = JSON.parse(init.body); return result(modelOutput(briefOutput)); }
+  if (url.endsWith('/v1/moderations')) return result(moderation);
+  if (url.endsWith('/v1/images/generations')) { seen.images = (seen.images ?? 0) + 1; seen.image = JSON.parse(init.body); return imageStatus === 200 ? result(image ?? { data: [{ b64_json: 'AAAA' }] }) : result(image ?? {}, imageStatus); }
+  if (url.includes('/storage/v1/object/')) { seen.stored = url; return storage ? result({}) : result({}, 500); }
+  throw new Error(`Unexpected ${url}`);
+};
+
+test('AI portrait: drawn from the whole saved sheet with the adult and non-explicit rules added by the server, low quality, fixed size', async () => {
+  const database = portraitDatabase(), seen = {};
+  await run(portraitMock(database, { seen }), async () => {
+    const response = await handler(request({ action: 'portrait', id }));
+    assert.equal(response.status, 200);
+    const made = await response.json();
+    assert.match(made.path, new RegExp(`^${id}/draft-[0-9a-f]{16}\\.webp$`)); assert.match(made.url, /\/storage\/v1\/object\/public\/lounge-custom-characters\//);
+    assert.deepEqual({ used: made.usage.used, limit: made.usage.limit, left: made.usage.left, enabled: made.usage.enabled }, { used: 1, limit: 3, left: 2, enabled: true });
+  });
+  // The brief is written from every detail of the sheet, by the server.
+  const input = JSON.parse(seen.brief.input);
+  for (const field of ['age', 'gender', 'job', 'intro', 'personality', 'tastes', 'look']) assert.ok(input[field], `${field} is in the brief`);
+  assert.match(seen.brief.instructions, /미성년자/); assert.match(seen.brief.instructions, /실존 인물/); assert.match(seen.brief.instructions, /노출·성적인 장면/);
+  assert.equal(seen.brief.text.format.name, 'lounge_character_portrait_brief');
+  // The image request: model, size, low quality and webp are fixed; the prompt carries the rules and not the member's name.
+  assert.equal(seen.image.model, 'gpt-image-2.5-flare'); assert.equal(seen.image.quality, 'low'); assert.equal(seen.image.size, '1024x1536');
+  assert.equal(seen.image.output_format, 'webp'); assert.equal(seen.image.n, 1);
+  assert.match(seen.image.prompt, /A calm woman in her early thirties/); assert.match(seen.image.prompt, /clearly an adult \(at least 20 years old/);
+  assert.match(seen.image.prompt, /no nudity, no sexual or suggestive/); assert.doesNotMatch(seen.image.prompt, /한지안/);
+  // The model name can be changed by the environment; the quality cannot.
+  process.env.LOUNGE_PORTRAIT_MODEL = 'gpt-image-2.5-sunburst'; process.env.LOUNGE_IMAGE_QUALITY = 'high';
+  try {
+    await run(portraitMock(portraitDatabase(), { seen }), async () => { assert.equal((await handler(request({ action: 'portrait', id }))).status, 200); });
+    assert.equal(seen.image.model, 'gpt-image-2.5-sunburst'); assert.equal(seen.image.quality, 'low');
+  } finally { delete process.env.LOUNGE_PORTRAIT_MODEL; delete process.env.LOUNGE_IMAGE_QUALITY; }
+});
+
+test('AI portrait: three a month; the fourth is refused before anything is asked of the model', async () => {
+  const database = portraitDatabase({ used: 3, released: [], next: 0 }), seen = {};
+  await run(portraitMock(database, { seen }), async () => {
+    const response = await handler(request({ action: 'portrait', id }));
+    assert.equal(response.status, 429); assert.equal((await response.json()).code, 'lounge_character_portrait_limit');
+  });
+  assert.equal(seen.brief, undefined, 'no model call'); assert.equal(seen.images, undefined, 'no image');
+  // The usage the screen shows.
+  await run(portraitMock(portraitDatabase({ used: 2, released: [], next: 0 })), async () => {
+    const { usage } = await (await handler(request({ action: 'usage' }))).json();
+    assert.deepEqual({ used: usage.used, limit: usage.limit, left: usage.left, enabled: usage.enabled }, { used: 2, limit: 3, left: 1, enabled: true });
+    assert.match(usage.resetAt, /^\d{4}-\d{2}-\d{2}T15:00:00\.000Z$/, 'the first of a month at 00:00 Korean time is 15:00 UTC the day before');
+  });
+});
+
+test('AI portrait: the month is a Korean calendar month', () => {
+  assert.equal(custom.loungeCustomPortraitResetAt(new Date('2026-12-17T03:00:00Z')), '2026-12-31T15:00:00.000Z');
+  assert.equal(custom.loungeCustomPortraitResetAt(new Date('2026-12-31T14:59:59Z')), '2026-12-31T15:00:00.000Z', 'still December in Korea');
+  assert.equal(custom.loungeCustomPortraitResetAt(new Date('2026-12-31T15:00:00Z')), '2027-01-31T15:00:00.000Z', 'January 1, 00:00 in Korea');
+  assert.equal(custom.loungeCustomPortraitResetAt(new Date('2027-02-10T00:00:00Z')), '2027-02-28T15:00:00.000Z');
+  assert.equal(custom.loungeCustomPortraitMonthly, 3);
+});
+
+test('AI portrait: at most three images when requests arrive at the same moment', async () => {
+  const database = portraitDatabase(), seen = {};
+  await run(portraitMock(database, { seen }), async () => {
+    const responses = await Promise.all(Array.from({ length: 6 }, () => handler(request({ action: 'portrait', id }))));
+    const statuses = responses.map(response => response.status).sort();
+    assert.deepEqual(statuses, [200, 200, 200, 429, 429, 429]);
+  });
+  assert.equal(seen.images, 3, 'only claimed requests make an image'); assert.equal(database.state.used, 3);
+});
+
+test('AI portrait: a refusal or a failure never takes a try', async () => {
+  const cases = [
+    ['the sheet is not suitable (the brief refuses)', { briefOutput: { allowed: false, reason: '미성년자처럼 보이는 설정이 있어요. 나이와 외모를 고쳐 주세요.', appearance: '' } }, 422, 'lounge_character_portrait_unsuitable', false],
+    ['the moderation check flags the text', { moderation: { results: [{ flagged: true }] } }, 422, 'lounge_character_portrait_blocked', false],
+    ['the moderation check cannot be read', { moderation: {} }, 502, 'lounge_character_portrait_check', false],
+    ['OpenAI refuses the image for safety', { imageStatus: 400, image: { error: { code: 'moderation_blocked', message: 'blocked' } } }, 422, 'lounge_character_portrait_blocked', true],
+    ['OpenAI is busy', { imageStatus: 429, image: { error: { code: 'rate_limit_exceeded' } } }, 429, 'lounge_character_portrait_busy', true],
+    ['OpenAI fails', { imageStatus: 500, image: { error: { message: 'server' } } }, 502, 'lounge_character_portrait_failed', true],
+    ['OpenAI returns no image', { image: { data: [] } }, 502, 'lounge_character_portrait_empty', true],
+    ['the image cannot be stored', { storage: false }, 502, 'lounge_character_storage', true],
+  ];
+  for (const [name, options, status, code, claimed] of cases) {
+    const database = portraitDatabase(), seen = {};
+    await run(portraitMock(database, { ...options, seen }), async () => {
+      const response = await handler(request({ action: 'portrait', id }));
+      assert.equal(response.status, status, name); assert.equal((await response.json()).code, code, name);
+    });
+    assert.equal(database.state.used, 0, `${name}: nothing counted`);
+    assert.equal(database.state.released.length, claimed ? 1 : 0, `${name}: a claimed use is given back`);
+  }
+  // The refusal for safety tells the member what to do in plain words.
+  const database = portraitDatabase();
+  await run(portraitMock(database, { imageStatus: 400, image: { error: { code: 'moderation_blocked' } } }), async () => {
+    const payload = await (await handler(request({ action: 'portrait', id }))).json();
+    assert.match(payload.error, /안전 정책/); assert.match(payload.error, /횟수는 차감되지 않았어요/);
+  });
+});
+
+test('AI portrait: needs a saved, complete sheet of the member\'s own character, and can be turned off', async () => {
+  await run(async url => member(url) ?? (url.includes('lounge_custom_characters?id=eq.') ? result([{ ...row, sheet: { ...sheet, intro: '짧음' } }]) : Promise.reject(new Error('Must not go further'))), async () => {
+    const response = await handler(request({ action: 'portrait', id }));
+    assert.equal(response.status, 400); assert.deepEqual((await response.json()).problems.map(problem => problem.field), ['intro']);
+  });
+  await run(async url => member(url) ?? (url.includes('lounge_custom_characters?id=eq.') ? result([]) : Promise.reject(new Error('Must not go further'))), async () => {
+    assert.equal((await handler(request({ action: 'portrait', id }))).status, 404, 'not the member\'s character');
+  });
+  process.env.LOUNGE_CUSTOM_PORTRAIT_AI = 'off';
+  try {
+    await run(async url => member(url) ?? Promise.reject(new Error('Must not reach the database or make an image')), async () => {
+      const response = await handler(request({ action: 'portrait', id }));
+      assert.equal(response.status, 403); assert.equal((await response.json()).code, 'lounge_character_portrait_off');
+    });
+    await run(portraitMock(portraitDatabase()), async () => { assert.equal((await (await handler(request({ action: 'usage' }))).json()).usage.enabled, false); });
+  } finally { delete process.env.LOUNGE_CUSTOM_PORTRAIT_AI; }
+  // Without the OpenAI key the whole character server answers "not configured" (the screen shows the AI button off).
+  const previous = process.env.OPENAI_API_KEY;
+  await run(async () => Promise.reject(new Error('Must not call anything')), async () => {
+    delete process.env.OPENAI_API_KEY;
+    try { const response = await handler(request({ action: 'usage' })); assert.equal(response.status, 503); assert.equal((await response.json()).code, 'lounge_character_not_configured'); }
+    finally { if (previous !== undefined) process.env.OPENAI_API_KEY = previous; }
+  });
+});
+
+test('AI portrait prompt: an adult, whatever the sheet says, and no member text outside the brief', () => {
+  const prompt = custom.loungeCustomPortraitPrompt({ age: 19, gender: 'female' }, 'A woman with long hair.');
+  assert.match(prompt, /20 years old/); assert.doesNotMatch(prompt, /19 years old/);
+  assert.match(prompt, /does not resemble any real or famous person/); assert.match(prompt, /Fully clothed and tasteful/); assert.match(prompt, /No text, logos or watermarks/);
+  assert.match(custom.loungeCustomPortraitPrompt({ age: 40, gender: 'male' }, 'x'), /Korean man, 40 years old/);
 });
 
 test('guests cannot make characters', async () => {

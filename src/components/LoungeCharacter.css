@@ -236,6 +236,12 @@
 .lounge-creator-portrait figure>span { display:grid; place-items:center; gap:8px; height:100%; color:var(--c-muted); font-size:13px; text-align:center; align-content:center; }
 .lounge-creator-portrait figcaption { position:absolute; left:10px; top:10px; padding:3px 9px; border-radius:20px; background:#000a; color:#fff; font-size:11px; }
 .lounge-creator-upload { margin-top:18px; padding-top:14px; border-top:1px solid var(--c-line); }
+.lounge-creator-upload h3 { margin:14px 0 6px; font-size:14px; }
+.lounge-creator-upload h3:first-child { margin-top:0; }
+.lounge-creator-upload>.lounge-character-lead { margin:6px 0 10px; }
+.lounge-creator-ai-draft { display:grid; gap:10px; margin:12px 0 4px; max-width:260px; }
+.lounge-creator-ai-draft img { width:100%; aspect-ratio:2/3; object-fit:cover; border-radius:16px; border:1px solid var(--c-line); background:var(--c-soft); display:block; }
+.lounge-creator-upload button.lounge-character-secondary:disabled { opacity:.5; cursor:default; }
 .lounge-creator-upload label.lounge-character-secondary { cursor:pointer; }
 .lounge-creator-upload label.lounge-character-secondary.disabled { opacity:.5; cursor:default; }
 /* Right after saving (2026-12-02): the way into the conversation, or to the portrait it needs. */

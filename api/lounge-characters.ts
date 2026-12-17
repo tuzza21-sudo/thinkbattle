@@ -1,8 +1,8 @@
 import { isLoungeCustomCharacterId } from '../src/lib/lounge.js';
 import {
-  loungeCustomBucket, loungeCustomDraftInstructions, loungeCustomDraftSchema, loungeCustomExtrasInstructions, loungeCustomExtrasSchema, loungeCustomPortraitPrompt, loungeCustomPortraitUrl, loungeCustomPrologueInstructions, loungeCustomPrologueSchema, loungeCustomReviewInstructions,
+  loungeCustomBucket, loungeCustomDraftInstructions, loungeCustomDraftSchema, loungeCustomExtrasInstructions, loungeCustomExtrasSchema, loungeCustomPortraitBriefInstructions, loungeCustomPortraitBriefSchema, loungeCustomPortraitFormat, loungeCustomPortraitModel, loungeCustomPortraitMonthly, loungeCustomPortraitPrompt, loungeCustomPortraitQuality, loungeCustomPortraitResetAt, loungeCustomPortraitSize, loungeCustomPortraitUrl, loungeCustomPrologueInstructions, loungeCustomPrologueSchema, loungeCustomReviewInstructions,
   loungeCustomReviewSchema, loungeCustomThemes, loungeCustomUploadReviewInstructions, loungeCustomUploadReviewSchema, loungeVoicePresets,
-  normalizeLoungeCustomSheet, validateLoungeCustomBasics, validateLoungeCustomSheet, type LoungeCustomCharacterRow, type LoungeCustomSheet,
+  normalizeLoungeCustomSheet, validateLoungeCustomBasics, validateLoungeCustomSheet, type LoungeCustomCharacterRow, type LoungeCustomPortraitUsage, type LoungeCustomSheet,
 } from '../src/lib/loungeCustomCharacters.js';
 import { relationshipTemplateIds } from '../src/lib/relationship/index.js';
 
@@ -15,8 +15,10 @@ import { relationshipTemplateIds } from '../src/lib/relationship/index.js';
  *           greeting), an AI review, then the character is stored.
  *   prologue {sheet}: the AI writes the opening of the first conversation (prologue, the member's role, where the two
  *           start) from the sheet; nothing is stored.
- *   portrait {id, prompt?}: a portrait draft from the sheet's look and the member's description of how to draw them
- *           (kept on the sheet) (10 a day); choose {id, path} makes it the portrait.
+ *   portrait {id}: a portrait draft the AI draws from the whole saved sheet (the server writes the brief and adds the adult
+ *           and non-explicit rules; 3 a Korean calendar month, counted by claim_lounge_custom_portrait_month and given back
+ *           when the image fails or is refused); choose {id, path} makes it the portrait.
+ *   usage   {}: this month's count for the portrait button.
  *   upload  {id, image (data URL), consent}: an image the member made, checked, used as the portrait only.
  */
 type NodeRequest = { method?: string; url?: string; headers: Record<string, string | string[] | undefined>; body?: unknown };
@@ -118,30 +120,76 @@ async function save(context: Context, body: Record<string, unknown>) {
   return json({ character: (await response.json() as LoungeCustomCharacterRow[])[0] });
 }
 
-async function portrait(context: Context, body: Record<string, unknown>) {
-  // A portrait made by the AI costs an image each time, so members upload their own (2026-11-07). LOUNGE_CUSTOM_PORTRAIT_AI=on brings it back.
-  if (process.env.LOUNGE_CUSTOM_PORTRAIT_AI !== 'on') throw new LoungeCharacterError('대표 사진은 직접 올려 주세요.', 403, 'lounge_character_portrait_upload_only');
-  let row = await ownCharacter(context, body.id);
-  // The member's description of how to draw them is kept on the sheet for the next try.
-  const description = normalizeLoungeCustomSheet({ portraitPrompt: body.prompt }).portraitPrompt;
-  if (typeof body.prompt === 'string' && description !== normalizeLoungeCustomSheet(row.sheet).portraitPrompt) row = await patchCharacter(context, row.id, { sheet: { ...normalizeLoungeCustomSheet(row.sheet), portraitPrompt: description } });
-  const claim = await timed(`${context.base}/rest/v1/rpc/claim_lounge_custom_portrait`, { method: 'POST', headers: serviceHeaders(context, { 'Content-Type': 'application/json' }), body: JSON.stringify({ p_owner: context.userId }) });
-  if (!claim.ok) throw new LoungeCharacterError('사진 요청을 처리하지 못했어요.', 502, 'lounge_character_portrait_claim');
-  if (await claim.json() !== true) throw new LoungeCharacterError('오늘은 대표 사진을 10장까지 만들 수 있어요. 내일 다시 시도해 주세요.', 429, 'lounge_character_portrait_limit');
-  const response = await timed('https://api.openai.com/v1/images/generations', { method: 'POST', headers: { Authorization: `Bearer ${context.key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({
-    model: process.env.LOUNGE_PORTRAIT_MODEL || 'gpt-image-2.5-flare', prompt: loungeCustomPortraitPrompt(normalizeLoungeCustomSheet(row.sheet)),
-    size: '1024x1536', quality: process.env.LOUNGE_IMAGE_QUALITY || 'low', output_format: 'webp', output_compression: 82,
-  }) }, 150_000);
-  if (!response.ok) {
-    const payload = await response.json().catch(() => null) as { error?: { code?: string; message?: string } } | null;
-    if (payload?.error?.code === 'moderation_blocked' || /safety|moderation/i.test(payload?.error?.message ?? '')) throw new LoungeCharacterError('이 외모 설명으로는 사진을 만들 수 없어요. 외모를 고쳐 다시 시도해 주세요.', 422, 'lounge_character_portrait_blocked');
-    throw new LoungeCharacterError('사진을 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.', 502, 'lounge_character_portrait_failed');
+const portraitLimitText = `AI 이미지는 한 달에 ${loungeCustomPortraitMonthly}번까지 만들 수 있어요. 이번 달 횟수를 모두 썼어요. 직접 사진을 올리거나 다음 달에 다시 만들어 주세요.`;
+const portraitBlockedText = '안전 정책상 이 설정으로는 이미지를 만들 수 없어요. 외모와 소개를 조금 고쳐 다시 시도해 주세요. 횟수는 차감되지 않았어요.';
+const portraitEnabled = () => process.env.LOUNGE_CUSTOM_PORTRAIT_AI !== 'off';
+const usageFrom = (used: number): LoungeCustomPortraitUsage => ({ enabled: portraitEnabled(), used, limit: loungeCustomPortraitMonthly, left: Math.max(0, loungeCustomPortraitMonthly - used), resetAt: loungeCustomPortraitResetAt() });
+const rpc = (context: Context, name: string, args: Record<string, unknown>) =>
+  timed(`${context.base}/rest/v1/rpc/${name}`, { method: 'POST', headers: serviceHeaders(context, { 'Content-Type': 'application/json' }), body: JSON.stringify(args) });
+async function portraitUsed(context: Context) {
+  const response = await rpc(context, 'lounge_custom_portrait_month_used', { p_owner: context.userId });
+  const used = response.ok ? await response.json() : null;
+  if (typeof used !== 'number') throw new LoungeCharacterError('이번 달 남은 횟수를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.', 502, 'lounge_character_portrait_usage');
+  return used;
+}
+/** A use is taken back when the image could not be made or stored; asked twice, because a use that stays costs the member a try. */
+async function releasePortrait(context: Context, use: string) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const released = await rpc(context, 'release_lounge_custom_portrait_month', { p_owner: context.userId, p_use: use }).catch(() => null);
+    if (released?.ok) return;
   }
-  const b64 = ((await response.json()) as { data?: Array<{ b64_json?: string }> }).data?.[0]?.b64_json;
-  if (!b64) throw new LoungeCharacterError('사진을 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.', 502, 'lounge_character_portrait_empty');
-  const path = `${row.id}/draft-${randomName()}.webp`;
-  await upload(context, path, Uint8Array.from(atob(b64), character => character.charCodeAt(0)), 'image/webp');
-  return json({ path, url: loungeCustomPortraitUrl(context.base, path) });
+  console.error('[Lounge character] portrait use not released', use);
+}
+
+async function portraitUsage(context: Context) {
+  return json({ usage: usageFrom(await portraitUsed(context)) });
+}
+
+async function portrait(context: Context, body: Record<string, unknown>) {
+  if (!portraitEnabled()) throw new LoungeCharacterError('AI 이미지 만들기는 지금 쓸 수 없어요. 사진을 직접 올려 주세요.', 403, 'lounge_character_portrait_off');
+  const row = await ownCharacter(context, body.id);
+  const sheet = normalizeLoungeCustomSheet(row.sheet);
+  const incomplete = validateLoungeCustomSheet(sheet);
+  if (incomplete.length) throw new LoungeCharacterError('캐릭터 내용을 먼저 채우고 저장해 주세요.', 400, 'lounge_character_portrait_basics', incomplete);
+  // Everything that can refuse a portrait comes before the use is counted: nothing is taken for a try that was never drawn.
+  const used = await portraitUsed(context);
+  if (used >= loungeCustomPortraitMonthly) throw new LoungeCharacterError(portraitLimitText, 429, 'lounge_character_portrait_limit');
+  const brief = await modelJson<{ allowed: boolean; reason: string; appearance: string }>(context, 'lounge_character_portrait_brief', loungeCustomPortraitBriefInstructions,
+    { name: sheet.name, age: sheet.age, gender: sheet.gender, job: sheet.job, concept: sheet.concept, intro: sheet.intro, personality: sheet.personality, tastes: sheet.tastes, look: sheet.look, drawing: sheet.portraitPrompt }, loungeCustomPortraitBriefSchema, 700);
+  const appearance = (brief.appearance ?? '').replace(/\s+/g, ' ').trim().slice(0, 1200);
+  if (!brief.allowed || !appearance) throw new LoungeCharacterError(brief.reason || '이 설정으로는 이미지를 만들 수 없어요. 외모와 소개를 고쳐 다시 시도해 주세요.', 422, 'lounge_character_portrait_unsuitable');
+  const prompt = loungeCustomPortraitPrompt(sheet, appearance);
+  const moderation = await timed('https://api.openai.com/v1/moderations', { method: 'POST', headers: { Authorization: `Bearer ${context.key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'omni-moderation-latest', input: [appearance, [sheet.look, sheet.portraitPrompt].filter(Boolean).join(' ') || sheet.job] }) }, 30_000).catch(() => null);
+  const flagged = moderation?.ok ? ((await moderation.json()) as { results?: Array<{ flagged?: boolean }> }).results?.some(result => result.flagged) : undefined;
+  if (flagged !== false) throw new LoungeCharacterError(flagged ? portraitBlockedText : '설정을 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.', flagged ? 422 : 502, flagged ? 'lounge_character_portrait_blocked' : 'lounge_character_portrait_check');
+
+  const claim = await rpc(context, 'claim_lounge_custom_portrait_month', { p_owner: context.userId, p_character: row.id, p_limit: loungeCustomPortraitMonthly });
+  const claimed = claim.ok ? await claim.json() as { state?: string; id?: string; used?: number } : null;
+  if (claimed?.state === 'limit') throw new LoungeCharacterError(portraitLimitText, 429, 'lounge_character_portrait_limit');
+  if (claimed?.state !== 'claimed' || !claimed.id) throw new LoungeCharacterError('이미지 요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.', 502, 'lounge_character_portrait_claim');
+  const use = claimed.id;
+  try {
+    const response = await timed('https://api.openai.com/v1/images/generations', { method: 'POST', headers: { Authorization: `Bearer ${context.key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({
+      model: process.env.LOUNGE_PORTRAIT_MODEL || loungeCustomPortraitModel, prompt,
+      size: loungeCustomPortraitSize, quality: loungeCustomPortraitQuality, output_format: loungeCustomPortraitFormat, output_compression: 82, moderation: 'auto', n: 1,
+    }) }, 150_000);
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null) as { error?: { code?: string; type?: string; message?: string } } | null;
+      console.warn('[Lounge character] portrait failed', JSON.stringify({ status: response.status, code: payload?.error?.code }));
+      if (payload?.error?.code === 'moderation_blocked' || /safety|moderation/i.test(payload?.error?.message ?? '')) throw new LoungeCharacterError(portraitBlockedText, 422, 'lounge_character_portrait_blocked');
+      if (response.status === 429) throw new LoungeCharacterError('이미지 요청이 잠시 몰렸어요. 조금 뒤 다시 시도해 주세요. 횟수는 차감되지 않았어요.', 429, 'lounge_character_portrait_busy');
+      throw new LoungeCharacterError('이미지를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요. 횟수는 차감되지 않았어요.', 502, 'lounge_character_portrait_failed');
+    }
+    const b64 = ((await response.json()) as { data?: Array<{ b64_json?: string }> }).data?.[0]?.b64_json;
+    if (!b64) throw new LoungeCharacterError('이미지를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요. 횟수는 차감되지 않았어요.', 502, 'lounge_character_portrait_empty');
+    const path = `${row.id}/draft-${randomName()}.webp`;
+    await upload(context, path, Uint8Array.from(atob(b64), character => character.charCodeAt(0)), 'image/webp');
+    return json({ path, url: loungeCustomPortraitUrl(context.base, path), usage: usageFrom(claimed.used ?? used + 1) });
+  } catch (error) {
+    await releasePortrait(context, use);
+    if (error instanceof LoungeCharacterError) throw error;
+    throw new LoungeCharacterError('이미지를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요. 횟수는 차감되지 않았어요.', 502, 'lounge_character_portrait_failed');
+  }
 }
 
 async function choose(context: Context, body: Record<string, unknown>) {
@@ -196,6 +244,7 @@ async function handle(req: Request) {
       case 'prologue': return await prologue(context, body);
       case 'save': return await save(context, body);
       case 'portrait': return await portrait(context, body);
+      case 'usage': return await portraitUsage(context);
       case 'choose': return await choose(context, body);
       case 'upload': return await uploadPortrait(context, body);
       default: return json({ error: '올바르지 않은 요청이에요.' }, 400);

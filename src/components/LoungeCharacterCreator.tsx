@@ -3,12 +3,12 @@ import { ArrowLeft, BookOpen, Camera, Check, LoaderCircle, MessageCircle, Play, 
 import { Link, useNavigate } from 'react-router-dom';
 import type { AppUser } from '../types';
 import {
-  LoungeCharacterError, draftLoungeCharacter, saveLoungeCharacter,
+  LoungeCharacterError, chooseLoungeCharacterPortrait, draftLoungeCharacter, getLoungeCharacterPortraitUsage, makeLoungeCharacterPortrait, saveLoungeCharacter,
   setLoungeCustomStatus, startLoungeCustomChat, uploadLoungeCharacterPortrait, writeLoungeCharacterPrologue,
 } from '../lib/loungeApi';
 import {
   loungeCustomLimit, loungeCustomRules, loungeCustomThemes, loungeListedVoicePresets, loungeVoicePresetSample, loungeVoicePresets, normalizeLoungeCustomSheet,
-  type LoungeCustomCharacterRow, type LoungeCustomGender, type LoungeCustomSheet,
+  type LoungeCustomCharacterRow, type LoungeCustomGender, type LoungeCustomPortraitUsage, type LoungeCustomSheet,
 } from '../lib/loungeCustomCharacters';
 import { loadLoungeCustomCharacter, loungeCustomPortrait, registerLoungeCustomRow } from '../lib/loungeCustomClient';
 import { koreanWith } from '../lib/loungeCharacters';
@@ -17,6 +17,7 @@ import './LoungeCharacter.css';
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : '잠시 연결이 어려워요. 다시 시도해 주세요.';
 const emptySheet: LoungeCustomSheet = { name: '', age: 28, gender: 'female', job: '', concept: '', intro: '', personality: '', tastes: '', tagline: '', look: '', greeting: '', prologue: '', userRole: '', storyRelationship: '', portraitPrompt: '' };
+const resetDate = (iso: string) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' }).format(new Date(iso));
 const statusLabels: Record<LoungeCustomCharacterRow['status'], string> = { private: '나만 대화', pending: '공개 검수 중', public: '공개됨', rejected: '공개 반려' };
 
 /** An image the member picked, made smaller (longest side 1024 px) before it is sent. */
@@ -55,7 +56,10 @@ export function LoungeCharacterCreator({ user, editId, onLoginRequest }: { user:
   const [consent, setConsent] = useState(false);
   // Asked for at the start: the character is private until the administrator has looked at it and made it public.
   const [wantPublic, setWantPublic] = useState(false);
-  const [busy, setBusy] = useState<'draft' | 'prologue' | 'save' | 'upload' | 'chat' | 'submit' | null>(null);
+  const [busy, setBusy] = useState<'draft' | 'prologue' | 'save' | 'upload' | 'generate' | 'choose' | 'chat' | 'submit' | null>(null);
+  // This month's AI portraits: null while it loads, 'off' when the server cannot make them now. The latest drawn draft waits to be chosen.
+  const [portraitUsage, setPortraitUsage] = useState<LoungeCustomPortraitUsage | 'off' | null>(null);
+  const [aiDraft, setAiDraft] = useState<{ path: string; url: string } | null>(null);
   const [problems, setProblems] = useState<Array<{ field: string; message: string }>>([]);
   const [notice, setNotice] = useState<{ kind: 'error' | 'done'; text: string } | null>(null);
   /** Just saved or just given a portrait: the way into the conversation shows right there (2026-12-02, a beta tester's note). */
@@ -73,6 +77,17 @@ export function LoungeCharacterCreator({ user, editId, onLoginRequest }: { user:
     }).catch(err => { if (!cancelled) { setNotice({ kind: 'error', text: errorText(err) }); setLoading(false); } });
     return () => { cancelled = true; };
   }, [editId, user?.id]);
+
+  const noticeBox = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { noticeBox.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [notice]);
+  const rowId = row?.id;
+  const memberId = user?.id;
+  useEffect(() => {
+    if (!rowId || !memberId) return;
+    let cancelled = false;
+    getLoungeCharacterPortraitUsage().then(usage => { if (!cancelled) setPortraitUsage(usage.enabled ? usage : 'off'); }).catch(() => { if (!cancelled) setPortraitUsage('off'); });
+    return () => { cancelled = true; };
+  }, [rowId, memberId]);
 
   if (!user || user.isAnonymous) return <main className="lounge-join-gate"><Sparkles size={40} /><h1>나만의 캐릭터 만들기</h1><p>캐릭터는 회원만 만들 수 있어요.</p><button type="button" className="lounge-primary" onClick={onLoginRequest}>로그인하기</button></main>;
   if (loading) return <main className="lounge-join-gate"><LoaderCircle size={32} className="lounge-spin" /><h1>캐릭터를 불러오는 중…</h1></main>;
@@ -108,6 +123,7 @@ export function LoungeCharacterCreator({ user, editId, onLoginRequest }: { user:
   const save = () => run('save', async () => {
     const saved = await saveLoungeCharacter({ ...(row ? { id: row.id } : {}), sheet, template, flirtation, voice, theme });
     const character = await requestPublic(saved.character);
+    setSheet(normalizeLoungeCustomSheet(character.sheet)); setAiDraft(null);
     setRow(character); registerLoungeCustomRow(character); setJustSaved('save');
     setNotice({ kind: 'done', text: character.status === 'pending' ? (saved.character.status === 'pending' ? '저장했어요. 공개 중이던 캐릭터라 바뀐 내용은 다시 검수를 거쳐요.' : '저장하고 공개를 신청했어요. 관리자가 확인한 뒤 공개돼요.') : wantPublic && !character.portrait_path ? '저장했어요. 대표 사진을 올리면 공개 신청이 들어가요.' : '저장했어요. 이제 대표 사진을 올려 주세요.' });
   });
@@ -115,8 +131,21 @@ export function LoungeCharacterCreator({ user, editId, onLoginRequest }: { user:
     if (!row) return;
     const result = await uploadLoungeCharacterPortrait(row.id, await smallerImage(file));
     const character = await requestPublic(result.character);
-    setRow(character); registerLoungeCustomRow(character); setJustSaved('upload');
+    setRow(character); registerLoungeCustomRow(character); setJustSaved('upload'); setAiDraft(null);
     setNotice({ kind: 'done', text: character.status === 'pending' ? '대표 사진으로 정하고 공개를 신청했어요. 관리자가 확인한 뒤 공개돼요.' : '대표 사진으로 정했어요. 올린 사진으로는 대화 중 사진을 만들지 않아요.' });
+  });
+  const generate = () => run('generate', async () => {
+    if (!row) return;
+    const result = await makeLoungeCharacterPortrait(row.id);
+    setAiDraft({ path: result.path, url: result.url }); setPortraitUsage(result.usage);
+    setNotice({ kind: 'done', text: result.usage.left > 0 ? `이미지를 만들었어요. 마음에 들면 대표 사진으로 정해 주세요. 이번 달 ${result.usage.left}번 더 만들 수 있어요.` : '이미지를 만들었어요. 마음에 들면 대표 사진으로 정해 주세요. 이번 달 AI 생성 횟수를 모두 썼어요.' });
+  }).then(() => getLoungeCharacterPortraitUsage().then(setPortraitUsage, () => {}));
+  const chooseAiDraft = () => run('choose', async () => {
+    if (!row || !aiDraft) return;
+    const result = await chooseLoungeCharacterPortrait(row.id, aiDraft.path);
+    const character = await requestPublic(result.character);
+    setRow(character); registerLoungeCustomRow(character); setJustSaved('upload'); setAiDraft(null);
+    setNotice({ kind: 'done', text: character.status === 'pending' ? 'AI 이미지를 대표 사진으로 정하고 공개를 신청했어요. 관리자가 확인한 뒤 공개돼요.' : 'AI 이미지를 대표 사진으로 정했어요.' });
   });
   const startChat = () => run('chat', async () => { if (row) navigate(`/lounge/${await startLoungeCustomChat(row.id, user.nickname)}`); });
   const submit = () => run('submit', async () => {
@@ -126,6 +155,10 @@ export function LoungeCharacterCreator({ user, editId, onLoginRequest }: { user:
     setNotice({ kind: 'done', text: '공개 신청했어요. 검수가 끝나면 다른 사람도 대화할 수 있어요.' });
   });
   const portraitUrl = row ? loungeCustomPortrait(row) : null;
+  // The image is drawn from what is saved, so changes that are not saved yet must be saved first.
+  const unsaved = Boolean(row) && JSON.stringify(normalizeLoungeCustomSheet(sheet)) !== JSON.stringify(normalizeLoungeCustomSheet(row?.sheet));
+  const usage = portraitUsage && portraitUsage !== 'off' ? portraitUsage : null;
+  const canGenerate = Boolean(usage && usage.left > 0 && !unsaved && !busy);
   const chatCta = (where: 'save' | 'upload') => row && justSaved === where ? <div className="lounge-creator-next" role="status">
     {row.portrait_path
       ? <button type="button" className="lounge-character-cta" onClick={() => void startChat()} disabled={Boolean(busy)}>{busy === 'chat' ? <LoaderCircle size={16} className="lounge-spin" /> : <MessageCircle size={16} />}바로 대화 시작하기</button>
@@ -226,8 +259,18 @@ export function LoungeCharacterCreator({ user, editId, onLoginRequest }: { user:
       <div className="lounge-creator-portrait">
         <figure>{portraitUrl ? <img src={portraitUrl} alt={`${row.name}의 대표 사진`} /> : <span><Camera size={28} />아직 사진이 없어요</span>}</figure>
         <div>
-          <p className="lounge-character-lead">대표 사진은 직접 올려 주세요(JPG·PNG·WebP). 올린 사진은 프로필과 대화 화면에 쓰이고, 대화 중 사진은 따로 만들어지지 않아요.</p>
+          <p className="lounge-character-lead">위에 적은 캐릭터 내용을 모두 합쳐 AI가 대표 사진을 그려 주거나, 가지고 있는 사진을 올려 주세요(JPG·PNG·WebP). 직접 올린 사진은 횟수와 상관없이 올릴 수 있어요.</p>
           <div className="lounge-creator-upload">
+            <h3>AI로 만들기</h3>
+            <p className="lounge-character-lead" role="status">{portraitUsage === null ? '이번 달 남은 횟수를 불러오는 중…' : portraitUsage === 'off'
+              ? 'AI 이미지 만들기는 지금 쓸 수 없어요. 사진을 직접 올려 주세요.'
+              : `이번 달 AI 이미지 ${usage!.left}번 남음 (한 달 ${usage!.limit}번, ${usage!.used}번 사용) · ${resetDate(usage!.resetAt)}에 다시 채워져요. 만들지 못하면 횟수는 차감되지 않아요.`}</p>
+            {unsaved && usage && usage.left > 0 && <p className="lounge-character-lead">고친 내용이 아직 저장되지 않았어요. 저장한 뒤에 만들 수 있어요.</p>}
+            <button type="button" className="lounge-character-secondary" onClick={() => void generate()} disabled={!canGenerate}>{busy === 'generate' ? <LoaderCircle size={15} className="lounge-spin" /> : <Wand2 size={15} />}{busy === 'generate' ? '그리는 중… (최대 1분)' : aiDraft ? 'AI 이미지 다시 만들기 (횟수 1번 사용)' : 'AI 이미지 만들기 (횟수 1번 사용)'}</button>
+            <p className="lounge-character-lead">AI가 만든 가상의 성인 인물 이미지예요. 실존 인물과 닮지 않게, 노골적이지 않게 만들어요. 안전 기준에 맞지 않는 설정은 만들어지지 않아요.</p>
+            {aiDraft && <div className="lounge-creator-ai-draft"><img src={aiDraft.url} alt={`${row.name}의 AI 이미지`} />
+              <button type="button" className="lounge-character-cta" onClick={() => void chooseAiDraft()} disabled={Boolean(busy)}>{busy === 'choose' ? <LoaderCircle size={16} className="lounge-spin" /> : <Check size={16} />}이 이미지를 대표 사진으로 정하기</button></div>}
+            <h3>내 사진 올리기</h3>
             <label className="lounge-creator-check"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} /> 직접 만들었거나 쓸 권리가 있는 이미지이고, 실존 인물을 흉내 내지 않아요.</label>
             <label className={`lounge-character-secondary ${!consent || busy ? 'disabled' : ''}`}>{busy === 'upload' ? <LoaderCircle size={15} className="lounge-spin" /> : <Upload size={15} />}{portraitUrl ? '다른 이미지로 바꾸기' : '내 이미지 올리기'}
               <input type="file" accept="image/png,image/jpeg,image/webp" hidden disabled={!consent || Boolean(busy)} onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void upload(file); }} /></label>
@@ -246,6 +289,6 @@ export function LoungeCharacterCreator({ user, editId, onLoginRequest }: { user:
       </div>
     </section>}
 
-    {notice && <p className={`lounge-creator-notice ${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}>{notice.text}</p>}
+    {notice && <p ref={noticeBox} className={`lounge-creator-notice ${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}>{notice.text}</p>}
   </main>;
 }

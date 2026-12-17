@@ -65,6 +65,8 @@ export default defineConfig(({ mode }) => {
     'LOUNGE_DAILY_POSTS',
     'LOUNGE_CHARACTER_MODEL',
     'LOUNGE_PORTRAIT_MODEL',
+    // A member character's AI portrait (3 a month): LOUNGE_CUSTOM_PORTRAIT_AI=off turns it off.
+    'LOUNGE_CUSTOM_PORTRAIT_AI',
     // FLUX.2 image models (Black Forest Labs), chosen in a chat's settings to compare with GPT.
     'BFL_API_KEY',
     // Voice engines a member can choose in a call: their keys, the voice overrides, and the monthly allowances of the premium ones.

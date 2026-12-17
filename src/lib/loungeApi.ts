@@ -4,7 +4,7 @@ import { isLoungeWithdrawnHost, loungeNeedsStudy, normalizeLoungeTopicBrief, typ
 import type { LoungeHostReason, LoungeSession, LoungeSessionAction } from './loungeSession';
 import type { RelationshipView } from './relationship/types';
 import type { LoungeCharacterPost } from './loungePhotos';
-import type { LoungeCustomCharacterRow, LoungeCustomSheet } from './loungeCustomCharacters';
+import type { LoungeCustomCharacterRow, LoungeCustomPortraitUsage, LoungeCustomSheet } from './loungeCustomCharacters';
 import type { LoungeScenarioRow } from './loungeScenarios';
 import type { LoungeMemberPersonaRow } from './loungePersonas';
 
@@ -376,7 +376,9 @@ export const draftLoungeCharacter = (basics: Pick<LoungeCustomSheet, 'name' | 'a
   loungeCharacterRequest<{ sheet: LoungeCustomSheet }>({ action: 'draft', ...basics });
 export const saveLoungeCharacter = (character: { id?: string; sheet: LoungeCustomSheet; template: string; flirtation: boolean; voice: string; theme: string }) =>
   loungeCharacterRequest<{ character: LoungeCustomCharacterRow }>({ action: 'save', ...character });
-export const makeLoungeCharacterPortrait = (id: string, prompt?: string) => loungeCharacterRequest<{ path: string; url: string }>({ action: 'portrait', id, ...(prompt !== undefined ? { prompt } : {}) });
+/** The AI draws the portrait from the whole saved sheet (3 a month; the server counts and refuses). A draft is stored; choose it to make it the portrait. */
+export const makeLoungeCharacterPortrait = (id: string) => loungeCharacterRequest<{ path: string; url: string; usage: LoungeCustomPortraitUsage }>({ action: 'portrait', id });
+export const getLoungeCharacterPortraitUsage = () => loungeCharacterRequest<{ usage: LoungeCustomPortraitUsage }>({ action: 'usage' }).then(result => result.usage);
 /** The AI writes the opening of the first conversation from the sheet. Nothing is stored. */
 export const writeLoungeCharacterPrologue = (sheet: LoungeCustomSheet) =>
   loungeCharacterRequest<Pick<LoungeCustomSheet, 'prologue' | 'userRole' | 'storyRelationship' | 'storyPlace'>>({ action: 'prologue', sheet });
