@@ -2,8 +2,9 @@ import { loungeListedCharacters as loungeCharacters } from './loungeCharacters';
 import { loungeFreePlan, loungePlans } from './loungePlans';
 import {
   SEO_BRAND, SEO_COMPANY, SEO_EMAIL, SEO_ORIGIN, seoCharacterPage, seoCharacterPortrait, seoGuideByPath, seoGuides, seoHome, seoHomeFaq,
-  type SeoFaq,
+  seoLoungePages, type SeoFaq,
 } from './seoContent';
+import { callPositioning } from './seoPositioning';
 
 export { SEO_ORIGIN };
 export const SEO_DEFAULT_IMAGE = { url: `${SEO_ORIGIN}/brand/saseok-banner.jpg`, alt: '은은한 조명이 켜진 라운지의 사석에서 배너', width: 1672, height: 941 };
@@ -44,7 +45,6 @@ export function seoFor(pathname: string): PageSeo | null {
       noindex: false,
       kind: 'character',
       image: { url: `${SEO_ORIGIN}${seoCharacterPortrait(character)}`, alt: `${character.name}, ${character.job}. AI로 만든 가상의 캐릭터` },
-      faq: page.faq,
       breadcrumb: [homeCrumb, { name: character.name, path }],
     };
   }
@@ -52,6 +52,8 @@ export function seoFor(pathname: string): PageSeo | null {
   if (path === '/terms') return { title: '이용약관 · 사석에서', description: '사석 이용약관. 대화방 이용 규칙, 안전 관리, 베타 기간 이용 시간 안내.', path, noindex: true, followLinks: true, kind: 'legal' };
   if (path === '/account-deletion') return { title: '계정·데이터 삭제 안내 · 사석에서', description: '사석 계정을 삭제하는 방법과 삭제되는 데이터, 보관되는 정보 안내.', path, noindex: true, followLinks: true, kind: 'legal' };
   if (path === '/privacy') return { title: '개인정보 처리 안내 · 사석에서', description: '사석이 처리하는 개인정보와 대화 데이터, 보관 기간, 이용자의 권리 안내.', path, noindex: true, followLinks: true, kind: 'legal' };
+  // The plans are a draft ("요금제(안)") until the owner fixes them: the page has its own title, is not offered in search and passes its links on.
+  if (path === '/lounge/pricing') return { title: '요금제(안) · 사석에서', description: '사석 요금제(안). 무료 이용 범위와 Plus 1개월 이용권 안내. 테스트 오픈 중에는 요금과 이용 한도가 바뀔 수 있어요.', path, noindex: true, followLinks: true, kind: 'legal' };
   // Rooms and places keep the lounge title; the staff and login-only screens of the other service keep their own, so only the no-index tag is set.
   if (path === '/lounge/spaces' || path.startsWith('/lounge/')) return { title: seoHome.title, description: seoHome.description, path, noindex: true };
   if (privatePrefixes.some(prefix => path === prefix || path.startsWith(`${prefix}/`))) return { title: '', description: '', path, noindex: true };
@@ -61,15 +63,16 @@ export function seoFor(pathname: string): PageSeo | null {
 /** The robots tag of a page: open to search, or kept out of it (with or without following its links). */
 export const seoRobots = (seo: Pick<PageSeo, 'noindex' | 'followLinks'>) => !seo.noindex ? 'index, follow, max-image-preview:large, max-snippet:-1' : seo.followLinks ? 'noindex, follow' : 'noindex, nofollow';
 
-/** Every address that belongs in the sitemap: the home, the keyword pages and the characters. */
+/** Every address that belongs in the sitemap: the home, the keyword and practice pages, the introduction and guide, and the characters. */
 export const seoIndexablePaths = (): string[] => [
   '/',
   ...seoGuides.map(guide => guide.path),
+  ...seoLoungePages.map(page => page.path),
   ...loungeCharacters.map(character => `/lounge/characters/${character.id}`),
 ];
 
-/** Pages the build writes as static HTML but keeps out of the sitemap and out of search: the legal pages. */
-export const seoQuietPaths = (): string[] => ['/terms', '/privacy', '/account-deletion'];
+/** Pages the build writes as static HTML but keeps out of the sitemap and out of search: the legal pages and the draft plans. */
+export const seoQuietPaths = (): string[] => ['/terms', '/privacy', '/account-deletion', '/lounge/pricing'];
 
 const organization = {
   '@type': 'Organization', '@id': `${SEO_ORIGIN}/#org`, name: SEO_COMPANY, url: `${SEO_ORIGIN}/`, email: SEO_EMAIL,
@@ -81,8 +84,8 @@ const website = { '@type': 'WebSite', '@id': `${SEO_ORIGIN}/#site`, url: `${SEO_
 const application = {
   '@type': 'WebApplication', '@id': `${SEO_ORIGIN}/#app`, name: SEO_BRAND, alternateName: '사석', url: `${SEO_ORIGIN}/lounge`,
   applicationCategory: 'EntertainmentApplication', operatingSystem: 'Web', inLanguage: 'ko-KR',
-  description: '나를 기억하고 함께한 시간만큼 가까워지는 AI 컴패니언. AI 캐릭터 채팅, 전화로 하는 음성 대화, 직접 만드는 캐릭터와 시나리오. 캐릭터는 AI로 만든 가상의 인물입니다.',
-  featureList: ['AI 컴패니언 채팅', 'AI 전화·AI 통화(음성 대화)', '대화를 기억하는 장기 기억', '롤플레이와 시나리오', '나만의 캐릭터 만들기'],
+  description: `${callPositioning.lead} ${callPositioning.scope} ${callPositioning.practice} 캐릭터는 AI로 만든 가상의 인물입니다.`,
+  featureList: ['캐릭터가 정해 둔 시간에 거는 예약 전화(안드로이드 앱, 베타테스터)', '대화방 음성 통화(AI 전화·AI 통화)', '내 영어 다듬기(AI 영어 회화)', '글쓰기 첨삭', '협상 연습', '압박 면접 연습', '대화를 기억하는 장기 기억', '롤플레이와 시나리오', '나만의 캐릭터 만들기(Plus)'],
   audience: { '@type': 'PeopleAudience', suggestedMinAge: 18 },
   publisher: { '@id': `${SEO_ORIGIN}/#org` },
   offers: [

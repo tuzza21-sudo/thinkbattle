@@ -55,7 +55,7 @@
       ]
     },
     {
-      "source": "/(super-admin|admin|history|battle|simulation|report|institution|argument-library|lounge/spaces|lounge/lounge-)(.*)",
+      "source": "/(super-admin|admin|history|battle|simulation|report|institution|argument-library|lounge/spaces|lounge/lounge-|lounge/friends|lounge/chats|lounge/settings|lounge/personas|lounge/create|lounge/payment)(.*)",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
     },
     {

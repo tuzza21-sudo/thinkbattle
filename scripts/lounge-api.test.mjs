@@ -5355,7 +5355,7 @@ test('the home has 실전 체험하기 with 전체 and a button for each thing t
   assert.deepEqual(['ina', 'velvet', 'diplomat', 'teacher'].map(id => lounge.loungeHouseGender(id)), Array(4).fill('female'));
   assert.equal(lounge.loungeHouseGender('c_someone'), undefined, 'a member\'s character has its own gender in its sheet');
   const home = readFileSync(new URL('../src/components/LoungeSpaces.tsx', import.meta.url), 'utf8');
-  assert.match(home, /'실전 체험하기'/); assert.doesNotMatch(home, /누구와 이야기할까요\?'/);
+  assert.match(home, /<strong>실전 체험하기<\/strong>/, 'the 실전 체험하기 line follows the calling character (2026-12-17)'); assert.doesNotMatch(home, /누구와 이야기할까요\?'/);
   for (const label of ['전체', '내 영어 다듬기', '협상', '면접', '글쓰기', '여행', '미술']) assert.match(home, new RegExp(`label: '${label}'`));
   assert.doesNotMatch(home, /label: '문학'/, '윤서연 is under 글쓰기 only (2026-11-26)');
   // 실전 훈련 (2026-11-26, by the owner): the two English tutors, the negotiator and the interviewer, each house characters.

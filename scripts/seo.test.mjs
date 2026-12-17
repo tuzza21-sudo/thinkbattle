@@ -5,26 +5,27 @@ import { fileURLToPath } from 'node:url';
 import { loadTs } from './lounge-ts-loader.mjs';
 
 const { seoFor, seoJsonLd, seoRobots } = loadTs(fileURLToPath(new URL('../src/lib/seo.ts', import.meta.url)));
-const { seoGuides, seoCharacterPortrait } = loadTs(fileURLToPath(new URL('../src/lib/seoContent.ts', import.meta.url)));
-const { buildSitemap, buildLlmsTxt, buildLlmsFullTxt, renderPage, pagesToWrite, quietPagesToWrite, fileFor } = await import('./seo-build.mjs');
+const { seoGuides, seoLoungePages, seoHome, seoHomeFaq, seoCharacterPortrait } = loadTs(fileURLToPath(new URL('../src/lib/seoContent.ts', import.meta.url)));
+const { callPositioning } = loadTs(fileURLToPath(new URL('../src/lib/seoPositioning.ts', import.meta.url)));
+const { buildSitemap, buildLlmsTxt, buildLlmsFullTxt, renderPage, bodyFor, pagesToWrite, quietPagesToWrite, fileFor } = await import('./seo-build.mjs');
 const { loungeListedCharacters: loungeCharacters } = loadTs(fileURLToPath(new URL('../src/lib/loungeCharacters.ts', import.meta.url)));
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
-test('the sitemap lists the home at the bare domain, the keyword pages and every character page; the legal pages are open but not offered to search', () => {
+test('the sitemap lists the home at the bare domain, the keyword and practice pages, the introduction, the guide and every character page; the legal pages and the draft plans are open but not offered to search', () => {
   const sitemap = buildSitemap('2026-11-14');
-  for (const path of ['/', ...seoGuides.map(guide => guide.path), ...loungeCharacters.map(character => `/lounge/characters/${character.id}`)]) {
+  for (const path of ['/', ...seoGuides.map(guide => guide.path), '/lounge/about', '/lounge/guide', ...loungeCharacters.map(character => `/lounge/characters/${character.id}`)]) {
     assert.ok(sitemap.includes(`<loc>https://saseok.kr${path}</loc>`), `${path} is in the sitemap`);
     assert.equal(seoFor(path)?.noindex, false, `${path} can be indexed`);
   }
   assert.ok(!sitemap.includes('/lounge</loc>'), '/lounge is not an address of its own');
   assert.ok(!sitemap.includes('/lounge/characters/shaman') && !buildLlmsTxt().includes('/lounge/characters/shaman') && !buildLlmsFullTxt().includes('이한결'), '이한결 is off the site (2026-11-30)');
-  for (const path of ['/terms', '/privacy', '/account-deletion']) {
+  for (const path of ['/terms', '/privacy', '/account-deletion', '/lounge/pricing']) {
     assert.ok(!sitemap.includes(`<loc>https://saseok.kr${path}</loc>`), `${path} is not in the sitemap`);
     const seo = seoFor(path);
     assert.equal(seo.noindex, true, `${path} is no-index`);
     assert.equal(seoRobots(seo), 'noindex, follow', `${path} still passes its links on`);
   }
-  assert.deepEqual(quietPagesToWrite().map(page => page.path), ['/terms', '/privacy', '/account-deletion']);
+  assert.deepEqual(quietPagesToWrite().map(page => page.path), ['/terms', '/privacy', '/account-deletion', '/lounge/pricing']);
   assert.equal(seoRobots(seoFor('/lounge/lounge-abc')), 'noindex, nofollow', 'rooms pass nothing on');
 });
 
@@ -40,7 +41,7 @@ test('every character has its own title and a description of search length', () 
 });
 
 test('rooms, places and staff screens are kept out of search, and the home redirect shares the lounge address', () => {
-  for (const path of ['/lounge/lounge-abc', '/lounge/spaces/hotel-lounge', '/lounge/characters/unknown', '/super-admin', '/admin', '/battle/new', '/history']) {
+  for (const path of ['/lounge/lounge-abc', '/lounge/spaces/hotel-lounge', '/lounge/characters/unknown', '/lounge/settings', '/lounge/chats', '/super-admin', '/admin', '/battle/new', '/history']) {
     assert.equal(seoFor(path)?.noindex, true, `${path} is noindex`);
   }
   assert.equal(seoFor('/').path, '/');
@@ -56,6 +57,7 @@ test('robots.txt blocks the private paths and points to the sitemap; vercel.json
   assert.ok(!/Disallow: \/lounge\s*$/m.test(robots) && !/Disallow: \/\s*$/m.test(robots), 'the public pages are not blocked');
   const header = JSON.parse(read('vercel.json')).headers.find(item => /super-admin/.test(item.source) && item.headers.some(entry => entry.key === 'X-Robots-Tag'));
   assert.ok(header && /super-admin/.test(header.source) && /lounge\/lounge-/.test(header.source));
+  for (const screen of ['settings', 'chats', 'friends', 'personas', 'create', 'payment']) assert.ok(header.source.includes(`lounge/${screen}`), `${screen} carries the no-index header as well`);
 });
 
 test('index.html carries structured data for the organisation, site and app', () => {
@@ -109,7 +111,8 @@ test('a character page shares the character portrait and never marks a made-up c
     assert.ok(existsSync(new URL(`../public${seoCharacterPortrait(character)}`, import.meta.url)), `${character.id} portrait exists`);
     const graph = seoJsonLd(seo)['@graph'];
     assert.ok(!graph.some(item => item['@type'] === 'Person'), 'a made-up character is never marked as a real person');
-    assert.ok(graph.some(item => item['@type'] === 'FAQPage') && graph.some(item => item['@type'] === 'BreadcrumbList'));
+    assert.ok(graph.some(item => item['@type'] === 'BreadcrumbList'));
+    assert.ok(!graph.some(item => item['@type'] === 'FAQPage'), 'a character page shows no FAQ, so its structured data carries none');
   }
 });
 
@@ -157,4 +160,118 @@ test('the site is named 사석에서 and has real icon files at the addresses se
   assert.deepEqual([...ico.subarray(0, 4)], [0, 0, 1, 0], '/favicon.ico is a real icon file, not the app page');
   for (const file of ['favicon-192.png', 'apple-touch-icon.png']) assert.ok(existsSync(new URL(`../public/${file}`, import.meta.url)), file);
   for (const page of pagesToWrite()) assert.ok(renderPage(html, page).includes('og:site_name" content="사석에서"'), page.path);
+});
+
+const template = read('index.html');
+const metaOf = (html, pattern) => html.match(pattern)?.[1];
+const headOf = path => renderPage(template, { path, ...seoFor(path) });
+
+test('the introduction and the guide are open to search under their own title, description and address, in the server page and after the script', () => {
+  const home = headOf('/');
+  for (const path of ['/lounge/about', '/lounge/guide']) {
+    const seo = seoFor(path);
+    assert.equal(seo.noindex, false, `${path} is not no-index once the script runs`);
+    assert.equal(seo.path, path);
+    const html = headOf(path);
+    assert.equal(metaOf(html, /<meta name="robots" content="([^"]*)"/), seoRobots(seo), `${path}: the server page and the script say the same about robots`);
+    assert.ok(metaOf(html, /<meta name="robots" content="([^"]*)"/).startsWith('index, follow'), `${path} is index in the server page`);
+    assert.equal(metaOf(html, /<link rel="canonical" href="([^"]*)"/), `https://saseok.kr${path}`, `${path} names itself as canonical, not the home`);
+    assert.notEqual(metaOf(html, /<title>([^<]*)<\/title>/), metaOf(home, /<title>([^<]*)<\/title>/), `${path} has a title of its own`);
+    assert.notEqual(metaOf(html, /<meta name="description" content="([^"]*)"/), metaOf(home, /<meta name="description" content="([^"]*)"/));
+    assert.ok(/<div id="root"><div id="seo-static"><main><h1>/.test(html) && !html.includes(seoHome.h1), `${path} carries its own text in the server page, not the home's`);
+    assert.ok(seo.description.length <= 110, `${path} description is short`);
+  }
+  assert.notEqual(seoFor('/lounge/about').title, seoFor('/lounge/guide').title);
+  assert.deepEqual(seoLoungePages.map(page => page.path), ['/lounge/about', '/lounge/guide']);
+});
+
+test('the draft plans keep their own title and stay out of search in the server page and after the script; screens behind a login stay no-index', () => {
+  const seo = seoFor('/lounge/pricing');
+  assert.equal(seo.noindex, true);
+  assert.notEqual(seo.title, seoHome.title);
+  const html = headOf('/lounge/pricing');
+  assert.equal(metaOf(html, /<meta name="robots" content="([^"]*)"/), 'noindex, follow');
+  assert.equal(metaOf(html, /<link rel="canonical" href="([^"]*)"/), 'https://saseok.kr/lounge/pricing');
+  assert.ok(html.includes('<h1>요금제(안)') && html.includes('20,000원'), 'the plans are in the server page');
+  for (const path of ['/lounge/settings', '/lounge/chats', '/lounge/personas']) assert.equal(seoRobots(seoFor(path)), 'noindex, nofollow', path);
+});
+
+test('every front door leads with the characters who call, and says what is open today', () => {
+  const oneLine = text => text.replace(/\s+/g, ' ');
+  assert.ok(callPositioning.lead.includes('전화를 걸어 오고') && callPositioning.lead.includes('먼저'));
+  assert.ok(/안드로이드 앱에서만 벨이 울리고/.test(callPositioning.scope) && /베타테스터/.test(callPositioning.scope) && /웹에서는 예약만 되고 벨은 울리지 않아요/.test(callPositioning.scope));
+  assert.ok(!/모든 (이용자|회원)/.test(oneLine(`${callPositioning.lead} ${callPositioning.scope}`)) && !/매일/.test(`${callPositioning.lead} ${callPositioning.scope}`), 'no promise of a daily call to everyone');
+  const home = seoFor('/');
+  assert.ok(home.title.includes('전화 걸어 주는') && home.description.includes('전화를 걸어') && home.description.includes('베타'), 'the home title and description lead with the call and name its limit');
+  assert.ok(seoHome.h1.includes(callPositioning.name) && seoHome.lead.startsWith(callPositioning.lead) && seoHome.lead.includes(callPositioning.scope));
+  for (const page of [...seoLoungePages, seoGuides.find(guide => guide.path === '/ai-call')]) assert.ok(page.lead.startsWith(callPositioning.lead) && page.lead.includes('안드로이드 앱에서만 벨이 울리고'), `${page.path} leads with the call and its limit`);
+  const short = buildLlmsTxt();
+  assert.ok(short.split('\n')[2].includes(callPositioning.lead) && short.split('\n')[2].includes(callPositioning.scope), 'llms.txt opens with the call');
+  assert.ok(buildLlmsFullTxt().split('\n')[2] === seoHome.lead);
+  const ld = seoJsonLd(seoFor('/'))['@graph'].find(item => item['@type'] === 'WebApplication');
+  assert.ok(ld.description.startsWith(callPositioning.lead) && ld.featureList[0].includes('예약 전화'));
+  const popup = read('src/components/BetaRecruitPopup.tsx');
+  assert.ok(popup.indexOf('먼저 전화를 걸어 오는') < popup.indexOf('자극적인') && /안드로이드 앱에서만 벨이 울리고/.test(popup) && !/로맨스/.test(popup), 'the beta call opens with the call');
+  const spaces = read('src/components/LoungeSpaces.tsx');
+  assert.ok(spaces.includes('callPositioning.name') && spaces.includes('callPositioning.scope') && spaces.includes('callPositioning.practice'), 'the home screen opens with the call, its limit and the practice');
+  for (const file of ['src/components/LoungeIntroduction.tsx', 'src/components/LoungeGuide.tsx']) assert.ok(read(file).includes('callPositioning.lead'), `${file} opens with the call`);
+});
+
+test('the practice comes next: English, writing, negotiation and interview have pages of their own, found from the home and the files', () => {
+  const wanted = { '/english-practice': ['AI 영어 회화', '내 영어 다듬기'], '/writing-practice': ['글쓰기 첨삭'], '/negotiation-practice': ['협상 연습'], '/interview-practice': ['면접'] };
+  for (const [path, words] of Object.entries(wanted)) {
+    const guide = seoGuides.find(item => item.path === path);
+    assert.ok(guide, `${path} exists`);
+    for (const word of words) assert.ok(`${guide.title} ${guide.h1} ${guide.lead}`.includes(word), `${path} says ${word}`);
+    assert.equal(seoFor(path).noindex, false);
+    assert.ok(buildSitemap('2026-12-17').includes(`<loc>https://saseok.kr${path}</loc>`) && buildLlmsTxt().includes(`https://saseok.kr${path}`));
+    assert.ok(headOf(path).includes('<a href="/english-practice">') || path === '/english-practice');
+  }
+  assert.deepEqual(seoGuides.slice(0, 5).map(guide => guide.path), ['/ai-call', '/english-practice', '/writing-practice', '/negotiation-practice', '/interview-practice']);
+  const homeBullets = seoHome.sections.find(section => section.heading.includes('실전 연습')).bullets.join(' ');
+  for (const word of ['내 영어 다듬기', '글쓰기', '협상', '면접', '미술', '여행']) assert.ok(homeBullets.includes(word), `the home text names ${word}`);
+  assert.ok(seoHome.sections[0].heading.includes('전화') && seoHome.sections[1].heading.includes('실전 연습'), 'the call is the first section and the practice the second');
+  const full = buildLlmsFullTxt();
+  for (const word of ['AI 영어 회화', '글쓰기 첨삭', '협상 연습', '압박 면접']) assert.ok(full.includes(word), `llms-full.txt carries ${word}`);
+});
+
+test('search text carries no adult-mode or flirting wording (docs/seo-geo.md), and keeps the 18+ notice', () => {
+  const banned = /로맨스와 대담한 플러팅|대담한 플러팅|성인 유저|성인 사석|관능|카사노바|유혹/;
+  const texts = [
+    ...pagesToWrite().map(page => bodyFor(page)), ...quietPagesToWrite().map(page => bodyFor(page)), buildLlmsTxt(), buildLlmsFullTxt(),
+    ...loungeCharacters.map(character => JSON.stringify(seoJsonLd(seoFor(`/lounge/characters/${character.id}`)))),
+  ];
+  for (const text of texts) assert.ok(!banned.test(text), `no banned wording: ${text.match(banned)?.[0]}`);
+  const teacher = bodyFor(pagesToWrite().find(page => page.path === '/lounge/characters/teacher'));
+  assert.ok(teacher.includes('영어') && !/플러팅|로맨스/.test(teacher), '차유진 is an English tutor in the static text');
+  const first = teacher.match(/<h1>.*?<\/h1>.*?<p>(.*?)<\/p>/s)[1];
+  assert.ok(/영어/.test(first) && !/연애|로맨스|플러팅/.test(first), "the first line of 차유진's page is about the English practice");
+  assert.ok(/만 18세/.test(bodyFor(pagesToWrite()[0])) && /만 18세/.test(buildLlmsTxt()) && /만 18세/.test(seoLoungePages[0].sections[3].paragraphs[0]));
+});
+
+test('what the structured data says is on the screen: the home shows the questions its FAQPage carries, and a page with no visible questions carries none', () => {
+  const spaces = read('src/components/LoungeSpaces.tsx');
+  assert.ok(spaces.includes('seoHomeFaq.map') && spaces.includes('<SeoHomeFaq />'), 'the home screen lists the questions');
+  const graph = seoJsonLd(seoFor('/'))['@graph'].find(item => item['@type'] === 'FAQPage');
+  assert.deepEqual(graph.mainEntity.map(item => item.name), seoHomeFaq.map(item => item.question));
+  for (const item of seoHomeFaq) assert.ok(bodyFor(pagesToWrite()[0]).includes(item.answer.slice(0, 30).replace(/&/g, '&amp;')), 'the static text has the same answers');
+  for (const path of ['/lounge/about', '/lounge/guide']) assert.ok(!seoJsonLd(seoFor(path))['@graph'].some(item => item['@type'] === 'FAQPage'), `${path} shows no questions, so it carries no FAQPage`);
+  for (const guide of seoGuides) assert.ok(read('src/components/SeoGuidePage.tsx').includes('guide.faq.map') && seoJsonLd(seoFor(guide.path))['@graph'].some(item => item['@type'] === 'FAQPage'));
+});
+
+test('the static introduction and guide say what the screens say: one list of text for both', () => {
+  const about = bodyFor(pagesToWrite().find(page => page.path === '/lounge/about'));
+  const guide = bodyFor(pagesToWrite().find(page => page.path === '/lounge/guide'));
+  const { loungePrograms } = loadTs(fileURLToPath(new URL('../src/lib/loungeIntroContent.ts', import.meta.url)));
+  const { loungeGuideCards } = loadTs(fileURLToPath(new URL('../src/lib/loungeGuideContent.ts', import.meta.url)));
+  for (const program of loungePrograms) assert.ok(about.includes(program.title), program.title);
+  for (const card of loungeGuideCards) assert.ok(guide.includes(card.title.replace(/&/g, '&amp;')), card.title);
+  assert.ok(read('src/components/LoungeIntroduction.tsx').includes("from '../lib/loungeIntroContent'") && read('src/components/LoungeGuide.tsx').includes("from '../lib/loungeGuideContent'"));
+  assert.equal(loungeGuideCards[0].id, 'call', 'the guide opens with the call card');
+});
+
+test('the sitemap carries a date of its own for a page when one is known, and the build day otherwise', () => {
+  const sitemap = buildSitemap('2026-12-17', page => page.path === '/lounge/about' ? '2026-12-01' : undefined);
+  assert.ok(sitemap.includes('<loc>https://saseok.kr/lounge/about</loc><lastmod>2026-12-01</lastmod>'));
+  assert.ok(sitemap.includes('<loc>https://saseok.kr/ai-call</loc><lastmod>2026-12-17</lastmod>'));
 });

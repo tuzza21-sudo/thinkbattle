@@ -47,6 +47,8 @@ export const loungeTrainingCast = [
 /** With group rooms closed there are no open tables to fetch. */
 const noTables = async (): Promise<LoungeOpenTable[]> => [];
 import { currentLoungeWait, setLoungeWaitAhead, startLoungeWait, stopLoungeWait, useLoungeWait } from '../lib/loungeWait';
+import { seoHomeFaq } from '../lib/seoContent';
+import { callPositioning } from '../lib/seoPositioning';
 import './LoungeSpaces.css';
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : '잠시 연결이 어려워요. 다시 시도해 주세요.';
@@ -215,8 +217,10 @@ export function LoungeHome({ user, onGuestRequest }: { user: AppUser | null; onG
     <section className="lounge-home-section" aria-labelledby="lounge-cast-title">
       <header className={`lounge-home-subhead with-action ${loungeGroupRoomsEnabled ? '' : 'lounge-home-intro'}`}>
         <div>
-          <h2 id="lounge-cast-title">{loungeGroupRoomsEnabled ? '대화를 도와줄 캐릭터' : '실전 체험하기'}</h2>
-          <p>{loungeGroupRoomsEnabled ? '대화방을 만들 때 함께할 캐릭터를 골라요. 둘이서만 이야기할 수도 있어요.' : '그 분야의 사람과 직접 대화하며 배워요.'}</p>
+          {loungeGroupRoomsEnabled ? <h2 id="lounge-cast-title">대화를 도와줄 캐릭터</h2> : <h1 id="lounge-cast-title">{callPositioning.name}</h1>}
+          <p>{loungeGroupRoomsEnabled ? '대화방을 만들 때 함께할 캐릭터를 골라요. 둘이서만 이야기할 수도 있어요.' : callPositioning.lead}</p>
+          {!loungeGroupRoomsEnabled && <p className="lounge-home-scope">{callPositioning.scope}</p>}
+          {!loungeGroupRoomsEnabled && <p className="lounge-home-practice"><strong>실전 체험하기</strong> {callPositioning.practice} 아래에서 연습할 분야를 골라 보세요.</p>}
         </div>
         <Link to="/lounge/create" className="lounge-home-create"><Plus size={16} /> 캐릭터 추가하기</Link>
       </header>
@@ -246,6 +250,7 @@ export function LoungeHome({ user, onGuestRequest }: { user: AppUser | null; onG
       </LoungeRow>}
     </section>
     <LoungeNewCast topics={topics} />
+    {!loungeGroupRoomsEnabled && <SeoHomeFaq />}
     <footer className="lounge-footer"><span>AI로 만든 가상의 인물 사진과 합성 음성이에요.</span><span>사석 · 테스트 오픈</span></footer>
     {selected && <LoungeCharacterSheet key={selected.id} character={selected} spaces={spaces} tables={tables}
       onCreate={() => { closeSheet(); setCreating({ host: selected.id }); }} onClose={closeSheet} />}
@@ -253,6 +258,17 @@ export function LoungeHome({ user, onGuestRequest }: { user: AppUser | null; onG
   </main>;
 }
 
+
+/**
+ * The questions under the home (2026-12-17): the same list the home's FAQPage structured data and its static text carry
+ * (seoContent.ts), so what the structured data says is on the screen.
+ */
+function SeoHomeFaq() {
+  return <section className="lounge-home-section lounge-home-faq" aria-labelledby="lounge-home-faq-title">
+    <h2 id="lounge-home-faq-title">자주 묻는 질문</h2>
+    <div className="lounge-home-faq-list">{seoHomeFaq.map(item => <details key={item.question}><summary>{item.question}</summary><p>{item.answer}</p></details>)}</div>
+  </section>;
+}
 
 /** The characters that just arrived, first on the home: house characters and a public member character (see loungeNewCharacters). */
 /** The topic of a character's stories on its card: the first story's title, and how many more there are. */
