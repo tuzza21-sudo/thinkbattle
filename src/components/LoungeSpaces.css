@@ -296,3 +296,18 @@
 /* 실전체험 segments (2026-11-26) */
 .lounge-cast-segments { margin-top:-6px; gap:8px; }
 .lounge-cast-segments button { min-width:0; padding:7px 14px; font-size:13px; }
+
+/* The home opens with the characters who call (2026-12-17): the first line is the service, the second what is open today, the third the practice below. */
+.lounge-home-subhead #lounge-cast-title { margin:0; }
+.lounge-home-intro p.lounge-home-scope { margin-top:8px; font-size:13px; }
+.lounge-home-intro p.lounge-home-practice { margin-top:8px; }
+.lounge-home-intro p.lounge-home-practice strong { font-weight:700; color:var(--l-ink); }
+.lounge-navy:not(.has-room) .lounge-home-intro p.lounge-home-practice strong { color:var(--n-text); }
+.lounge-home-faq h2 { margin:0 0 14px; font-size:20px; font-weight:800; letter-spacing:-.4px; }
+.lounge-home-faq-list { display:grid; gap:8px; }
+.lounge-home-faq-list details { border:1px solid var(--l-line); border-radius:10px; padding:12px 14px; }
+.lounge-home-faq-list summary { cursor:pointer; font-size:14px; font-weight:600; line-height:1.5; word-break:keep-all; }
+.lounge-home-faq-list p { margin:10px 0 0; font-size:13px; line-height:1.7; color:var(--l-muted); word-break:keep-all; }
+.lounge-navy:not(.has-room) .lounge-home-faq-list details { border-color:var(--n-line-2); background:var(--n-surface); }
+.lounge-navy:not(.has-room) .lounge-home-faq-list summary { color:var(--n-text); }
+.lounge-navy:not(.has-room) .lounge-home-faq-list p { color:var(--n-muted); }
