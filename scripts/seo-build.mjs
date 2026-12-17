@@ -47,6 +47,8 @@ export function headFor(page) {
 const list = items => items?.length ? `<ul>${items.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>` : '';
 const sectionHtml = section => `<section><h2>${escapeHtml(section.heading)}</h2>${section.paragraphs.map(text => `<p>${escapeHtml(text)}</p>`).join('')}${list(section.bullets)}</section>`;
 const faqHtml = faq => !faq?.length ? '' : `<section><h2>자주 묻는 질문</h2><dl>${faq.map(item => `<dt>${escapeHtml(item.question)}</dt><dd>${escapeHtml(item.answer)}</dd>`).join('')}</dl></section>`;
+// The home's questions are folded like the ones on its screen (LoungeSpaces SeoHomeFaq): all closed, the answers still in the HTML.
+const faqDetailsHtml = faq => !faq?.length ? '' : `<section><h2>자주 묻는 질문</h2>${faq.map(item => `<details><summary>${escapeHtml(item.question)}</summary><p>${escapeHtml(item.answer)}</p></details>`).join('')}</section>`;
 const castHtml = () => `<section><h2>사석의 캐릭터</h2><ul>${loungeCharacters.map(character => `<li><a href="/lounge/characters/${character.id}">${escapeHtml(character.name)}</a> — ${escapeHtml(character.job)}. ${escapeHtml(character.tagline)}</li>`).join('')}</ul></section>`;
 const guideLinks = () => `<nav aria-label="사석 안내"><ul>${[...seoGuides, ...seoLoungePages].map(guide => `<li><a href="${guide.path}">${escapeHtml(guide.label)}</a></li>`).join('')}<li><a href="/">사석 홈</a></li></ul></nav>`;
 const footerHtml = () => `<footer><p>${escapeHtml(seoVirtualNotice)}</p><p>상호 ${SEO_COMPANY} · 문의 <a href="mailto:${SEO_EMAIL}">${SEO_EMAIL}</a> · <a href="/terms">이용약관</a> · <a href="/privacy">개인정보 처리 안내</a></p></footer>`;
@@ -55,7 +57,7 @@ const wrap = inner => `<div id="seo-static"><main>${inner}</main></div>`;
 /** The text inside <div id="root"> for one page; the app replaces it when it starts. */
 export function bodyFor(page) {
   if (page.kind === 'home') {
-    return wrap(`<h1>${escapeHtml(seoHome.h1)}</h1><p>${escapeHtml(seoHome.lead)}</p>${seoHome.sections.map(sectionHtml).join('')}${castHtml()}${guideLinks()}${faqHtml(seoHomeFaq)}${footerHtml()}`);
+    return wrap(`<h1>${escapeHtml(seoHome.h1)}</h1><p>${escapeHtml(seoHome.lead)}</p>${seoHome.sections.map(sectionHtml).join('')}${castHtml()}${guideLinks()}${faqDetailsHtml(seoHomeFaq)}${footerHtml()}`);
   }
   const guide = seoGuideByPath(page.path);
   if (guide) {

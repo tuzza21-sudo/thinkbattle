@@ -255,6 +255,14 @@ test('what the structured data says is on the screen: the home shows the questio
   const graph = seoJsonLd(seoFor('/'))['@graph'].find(item => item['@type'] === 'FAQPage');
   assert.deepEqual(graph.mainEntity.map(item => item.name), seoHomeFaq.map(item => item.question));
   for (const item of seoHomeFaq) assert.ok(bodyFor(pagesToWrite()[0]).includes(item.answer.slice(0, 30).replace(/&/g, '&amp;')), 'the static text has the same answers');
+  const homeHtml = bodyFor(pagesToWrite()[0]);
+  const folded = [...homeHtml.matchAll(/<details>(?:<summary>(.*?)<\/summary>)<p>(.*?)<\/p><\/details>/g)];
+  const plain = text => text.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  assert.deepEqual(folded.map(m => [plain(m[1]), plain(m[2])]), seoHomeFaq.map(item => [item.question, item.answer]), 'the static home has one closed <details> per question, with the same words as the FAQPage');
+  assert.ok(!/<details[^>]*\sopen/.test(homeHtml), 'every question is closed at first');
+  assert.ok(homeHtml.lastIndexOf('<details>') > homeHtml.indexOf('<nav aria-label="사석 안내">') && homeHtml.indexOf('</details></section><footer>') > 0, 'the questions are the last thing before the footer');
+  assert.ok(/<SeoHomeFaq \/>\}\s*<footer className="lounge-footer"/.test(spaces), 'on the screen the questions are just above the footer');
+  assert.ok(/<details key=\{item\.question\}><summary>\{item\.question\}<\/summary><p>\{item\.answer\}<\/p><\/details>/.test(spaces) && !/<details[^>]*\sopen/.test(spaces), 'the screen folds each question with <details>, closed at first');
   for (const path of ['/lounge/about', '/lounge/guide']) assert.ok(!seoJsonLd(seoFor(path))['@graph'].some(item => item['@type'] === 'FAQPage'), `${path} shows no questions, so it carries no FAQPage`);
   for (const guide of seoGuides) assert.ok(read('src/components/SeoGuidePage.tsx').includes('guide.faq.map') && seoJsonLd(seoFor(guide.path))['@graph'].some(item => item['@type'] === 'FAQPage'));
 });
