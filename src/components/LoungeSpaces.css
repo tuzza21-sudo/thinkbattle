@@ -297,17 +297,18 @@
 .lounge-cast-segments { margin-top:-6px; gap:8px; }
 .lounge-cast-segments button { min-width:0; padding:7px 14px; font-size:13px; }
 
-/* The home opens with the characters who call (2026-12-17): the first line is the service, the second what is open today, the third the practice below. */
 .lounge-home-subhead #lounge-cast-title { margin:0; }
-.lounge-home-intro p.lounge-home-scope { margin-top:8px; font-size:13px; }
-.lounge-home-intro p.lounge-home-practice { margin-top:8px; }
-.lounge-home-intro p.lounge-home-practice strong { font-weight:700; color:var(--l-ink); }
-.lounge-navy:not(.has-room) .lounge-home-intro p.lounge-home-practice strong { color:var(--n-text); }
-.lounge-home-faq h2 { margin:0 0 14px; font-size:20px; font-weight:800; letter-spacing:-.4px; }
-.lounge-home-faq-list { display:grid; gap:8px; }
-.lounge-home-faq-list details { border:1px solid var(--l-line); border-radius:10px; padding:12px 14px; }
-.lounge-home-faq-list summary { cursor:pointer; font-size:14px; font-weight:600; line-height:1.5; word-break:keep-all; }
-.lounge-home-faq-list p { margin:10px 0 0; font-size:13px; line-height:1.7; color:var(--l-muted); word-break:keep-all; }
-.lounge-navy:not(.has-room) .lounge-home-faq-list details { border-color:var(--n-line-2); background:var(--n-surface); }
-.lounge-navy:not(.has-room) .lounge-home-faq-list summary { color:var(--n-text); }
-.lounge-navy:not(.has-room) .lounge-home-faq-list p { color:var(--n-muted); }
+.lounge-home-help { --faq-line:var(--n-line-2,var(--l-line)); display:grid; gap:12px; }
+.lounge-home-call-guide { justify-self:start; color:var(--n-accent,var(--l-green)); font-size:14px; line-height:1.6; text-decoration:underline; text-underline-offset:3px; }
+.lounge-home-faq { border:1px solid var(--faq-line); border-radius:12px; background:var(--l-paper); color:var(--l-ink); }
+.lounge-home-faq summary { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:14px 16px; border-radius:10px; cursor:pointer; line-height:1.6; list-style:none; word-break:keep-all; }
+.lounge-home-faq summary::-webkit-details-marker { display:none; }
+.lounge-home-faq summary::after { content:""; flex:0 0 7px; height:7px; margin:0 4px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); }
+.lounge-home-faq details[open]>summary::after,.lounge-home-faq[open]>summary::after { transform:rotate(225deg); }
+.lounge-home-faq summary:focus-visible,.lounge-home-call-guide:focus-visible { outline:2px solid var(--n-accent,var(--l-green)); outline-offset:2px; }
+.lounge-home-faq>summary { font-size:16px; font-weight:700; }
+.lounge-home-faq-list { display:grid; gap:10px; padding:0 12px 12px; }
+.lounge-home-faq-list details { border:1px solid var(--faq-line); border-radius:10px; }
+.lounge-home-faq-list summary { padding:12px 14px; font-size:14px; font-weight:600; }
+.lounge-home-faq-list p { margin:0; padding:2px 14px 14px; color:var(--l-muted); font-size:14px; line-height:1.8; word-break:keep-all; overflow-wrap:anywhere; }
+.lounge-home-faq:not([open])>.lounge-home-faq-list,.lounge-home-faq-list details:not([open])>p { display:none; }

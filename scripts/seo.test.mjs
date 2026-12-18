@@ -196,14 +196,14 @@ test('the draft plans keep their own title and stay out of search in the server 
   for (const path of ['/lounge/settings', '/lounge/chats', '/lounge/personas']) assert.equal(seoRobots(seoFor(path)), 'noindex, nofollow', path);
 });
 
-test('every front door leads with the characters who call, and says what is open today', () => {
+test('the call guides and search metadata explain who calls and what is open today', () => {
   const oneLine = text => text.replace(/\s+/g, ' ');
   assert.ok(callPositioning.lead.includes('전화를 걸어 오고') && callPositioning.lead.includes('먼저'));
   assert.ok(/안드로이드 앱에서만 벨이 울리고/.test(callPositioning.scope) && /베타테스터/.test(callPositioning.scope) && /웹에서는 예약만 되고 벨은 울리지 않아요/.test(callPositioning.scope));
   assert.ok(!/모든 (이용자|회원)/.test(oneLine(`${callPositioning.lead} ${callPositioning.scope}`)) && !/매일/.test(`${callPositioning.lead} ${callPositioning.scope}`), 'no promise of a daily call to everyone');
   const home = seoFor('/');
   assert.ok(home.title.includes('전화 걸어 주는') && home.description.includes('전화를 걸어') && home.description.includes('베타'), 'the home title and description lead with the call and name its limit');
-  assert.ok(seoHome.h1.includes(callPositioning.name) && seoHome.lead.startsWith(callPositioning.lead) && seoHome.lead.includes(callPositioning.scope));
+  assert.ok(seoHome.lead.startsWith(callPositioning.lead) && seoHome.lead.includes(callPositioning.scope));
   for (const page of [...seoLoungePages, seoGuides.find(guide => guide.path === '/ai-call')]) assert.ok(page.lead.startsWith(callPositioning.lead) && page.lead.includes('안드로이드 앱에서만 벨이 울리고'), `${page.path} leads with the call and its limit`);
   const short = buildLlmsTxt();
   assert.ok(short.split('\n')[2].includes(callPositioning.lead) && short.split('\n')[2].includes(callPositioning.scope), 'llms.txt opens with the call');
@@ -212,8 +212,6 @@ test('every front door leads with the characters who call, and says what is open
   assert.ok(ld.description.startsWith(callPositioning.lead) && ld.featureList[0].includes('예약 전화'));
   const popup = read('src/components/BetaRecruitPopup.tsx');
   assert.ok(popup.indexOf('먼저 전화를 걸어 오는') < popup.indexOf('자극적인') && /안드로이드 앱에서만 벨이 울리고/.test(popup) && !/로맨스/.test(popup), 'the beta call opens with the call');
-  const spaces = read('src/components/LoungeSpaces.tsx');
-  assert.ok(spaces.includes('callPositioning.name') && spaces.includes('callPositioning.scope') && spaces.includes('callPositioning.practice'), 'the home screen opens with the call, its limit and the practice');
   for (const file of ['src/components/LoungeIntroduction.tsx', 'src/components/LoungeGuide.tsx']) assert.ok(read(file).includes('callPositioning.lead'), `${file} opens with the call`);
 });
 
@@ -249,20 +247,31 @@ test('search text carries no adult-mode or flirting wording (docs/seo-geo.md), a
   assert.ok(/만 18세/.test(bodyFor(pagesToWrite()[0])) && /만 18세/.test(buildLlmsTxt()) && /만 18세/.test(seoLoungePages[0].sections[3].paragraphs[0]));
 });
 
-test('what the structured data says is on the screen: the home shows the questions its FAQPage carries, and a page with no visible questions carries none', () => {
+test('the home opens with the practice heading and links to the call guide above a collapsed FAQ', () => {
   const spaces = read('src/components/LoungeSpaces.tsx');
-  assert.ok(spaces.includes('seoHomeFaq.map') && spaces.includes('<SeoHomeFaq />'), 'the home screen lists the questions');
+  assert.match(spaces, /<h1 id="lounge-cast-title">\{seoHome\.h1\}<\/h1>/);
+  assert.match(spaces, /<LoungeNewCast topics=\{topics\} \/>[\s\S]*<Link to="\/ai-call"[^>]*>AI 예약 전화 이용 안내<\/Link>\s*<SeoHomeFaq \/>[\s\S]*<footer/);
+  assert.match(spaces, /<details className="lounge-home-faq">\s*<summary>자주 묻는 질문<\/summary>/);
+  const html = bodyFor(seoFor('/'));
+  assert.match(html, /<main><h1>실전 체험하기<\/h1><section>/);
+  assert.match(html, /<a href="\/ai-call">[\s\S]*<\/nav><details class="seo-static-home-faq"><summary>자주 묻는 질문<\/summary>[\s\S]*<\/details><footer>/);
+  assert.ok(buildSitemap('2026-12-17').includes('<loc>https://saseok.kr/ai-call</loc>'));
+  assert.match(bodyFor(seoFor('/ai-call')), /캐릭터가 먼저 거는 예약 전화/);
+});
+
+test('the home FAQ text matches the structured data and appears in the page HTML', () => {
+  const spaces = read('src/components/LoungeSpaces.tsx');
+  assert.ok(spaces.includes('seoHomeFaq.map'), 'the home renders the shared questions');
   const graph = seoJsonLd(seoFor('/'))['@graph'].find(item => item['@type'] === 'FAQPage');
-  assert.deepEqual(graph.mainEntity.map(item => item.name), seoHomeFaq.map(item => item.question));
-  for (const item of seoHomeFaq) assert.ok(bodyFor(pagesToWrite()[0]).includes(item.answer.slice(0, 30).replace(/&/g, '&amp;')), 'the static text has the same answers');
-  const homeHtml = bodyFor(pagesToWrite()[0]);
-  const folded = [...homeHtml.matchAll(/<details>(?:<summary>(.*?)<\/summary>)<p>(.*?)<\/p><\/details>/g)];
-  const plain = text => text.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
-  assert.deepEqual(folded.map(m => [plain(m[1]), plain(m[2])]), seoHomeFaq.map(item => [item.question, item.answer]), 'the static home has one closed <details> per question, with the same words as the FAQPage');
-  assert.ok(!/<details[^>]*\sopen/.test(homeHtml), 'every question is closed at first');
-  assert.ok(homeHtml.lastIndexOf('<details>') > homeHtml.indexOf('<nav aria-label="사석 안내">') && homeHtml.indexOf('</details></section><footer>') > 0, 'the questions are the last thing before the footer');
-  assert.ok(/<SeoHomeFaq \/>\}\s*<footer className="lounge-footer"/.test(spaces), 'on the screen the questions are just above the footer');
-  assert.ok(/<details key=\{item\.question\}><summary>\{item\.question\}<\/summary><p>\{item\.answer\}<\/p><\/details>/.test(spaces) && !/<details[^>]*\sopen/.test(spaces), 'the screen folds each question with <details>, closed at first');
+  const questions = seoHomeFaq.map(item => [item.question, item.answer]);
+  assert.deepEqual(graph.mainEntity.map(item => [item.name, item.acceptedAnswer.text]), questions);
+  const homeHtml = bodyFor(seoFor('/'));
+  const folded = [...homeHtml.matchAll(/<details name="home-faq-question"><summary>(.*?)<\/summary><p>(.*?)<\/p><\/details>/gs)];
+  const plain = text => text.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  assert.deepEqual(folded.map(([, question, answer]) => [plain(question), plain(answer)]), questions);
+  assert.doesNotMatch(homeHtml, /<details\b[^>]*\sopen(?:[=\s>])/, 'the FAQ and its questions start closed');
+  assert.match(spaces, /<SeoHomeFaq \/>\s*<\/div>\}\s*<footer className="lounge-footer"/);
+  assert.match(spaces, /<details key=\{item\.question\} name="home-faq-question">\s*<summary>\{item\.question\}<\/summary>\s*<p>\{item\.answer\}<\/p>/);
   for (const path of ['/lounge/about', '/lounge/guide']) assert.ok(!seoJsonLd(seoFor(path))['@graph'].some(item => item['@type'] === 'FAQPage'), `${path} shows no questions, so it carries no FAQPage`);
   for (const guide of seoGuides) assert.ok(read('src/components/SeoGuidePage.tsx').includes('guide.faq.map') && seoJsonLd(seoFor(guide.path))['@graph'].some(item => item['@type'] === 'FAQPage'));
 });

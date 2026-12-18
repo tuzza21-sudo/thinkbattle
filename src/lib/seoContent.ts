@@ -473,7 +473,7 @@ export const seoHome = {
   path: '/',
   title: callPositioning.homeTitle,
   description: callPositioning.metaDescription,
-  h1: `사석 — ${callPositioning.name}`,
+  h1: '실전 체험하기',
   lead: `${callPositioning.lead} ${callPositioning.scope}`,
   sections: [
     { heading: '전화로 만나는 캐릭터', paragraphs: [callPositioning.practice], bullets: [

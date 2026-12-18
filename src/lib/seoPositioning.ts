@@ -1,8 +1,6 @@
 /**
- * The one sentence 사석 leads with (2026-12-17, by the owner): the characters who call. Every front door reads these lines, so
- * the home, the introduction, the guide, the search pages, llms.txt, the structured data, the share cards and the beta call
- * say the same thing first: the home and about/guide screens (components), the static pages and files written at build time
- * (seoContent.ts, seo-build.mjs) and the beta tester window.
+ * Shared copy about characters who call, used by the call guide, the home metadata, the introduction, the service guide,
+ * and the search files written at build time.
  *
  * What is true today, and so what may be promised (docs/lounge-scheduled-calls.md): a member sets a time and the weekdays in a
  * one-to-one chat and the character calls then; the phone rings only in the Android app and the call is open to beta testers
@@ -11,7 +9,7 @@
 export const callPositioning = {
   /** What 사석 is, in one line: used as a heading. */
   name: '전화 걸어 주는 AI 캐릭터',
-  /** The first sentence of every front door. */
+  /** The first sentence of the call guide. */
   lead: '사석은 정해 둔 시간에 캐릭터가 먼저 전화를 걸어 오고, 목소리로 대화하는 서비스예요.',
   /** Right after the lead, wherever there is room: what is open today. */
   scope: '예약 전화는 지금 안드로이드 앱에서만 벨이 울리고 베타테스터에게 열려 있어요. 웹에서는 예약만 되고 벨은 울리지 않아요. 대화방에서 거는 음성 통화는 웹과 앱에서 쓸 수 있어요.',
