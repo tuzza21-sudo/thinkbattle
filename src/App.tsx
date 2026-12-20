@@ -262,9 +262,12 @@ function App() {
         <ProfileCompletionDialog user={user} onSaved={setUser} onLogout={handleLogout} />
       )}
 
-      {/* The beta tester call: on the lounge's front pages only, never over a sign-in or a conversation. */}
       <AppPushBanner />
-      <BetaRecruitPopup blocked={showAuthModal || !['/', '/lounge/about', '/lounge/guide', '/lounge/pricing'].includes(normalizedPath) || Boolean(user && !user.isAnonymous && (normalizedPath === '/' || normalizedPath.startsWith('/lounge')) && !isLoungeProfileComplete(user))} />
+      <BetaRecruitPopup blocked={
+        showAuthModal
+        || !['/lounge/about', '/lounge/guide', '/lounge/pricing'].includes(normalizedPath)
+        || Boolean(user && !user.isAnonymous && !isLoungeProfileComplete(user))
+      } />
 
       {showAuthModal && (
         <AuthModal
