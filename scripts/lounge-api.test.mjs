@@ -40,6 +40,7 @@ process.env.LOUNGE_DIRECTOR ??= 'off';
 process.env.LOUNGE_EXTENDED_COMPANION_REPLIES ??= 'on';
 process.env.LOUNGE_ELEVEN_PAUSED ??= 'off'; // ElevenLabs is paused in the code (2026-11-26); these tests cover it speaking, the pause has its own test
 const consultLib = loadTs(fileURLToPath(new URL('../src/lib/loungeConsult.ts', import.meta.url)));
+const dogyeomLib = loadTs(fileURLToPath(new URL('../src/lib/loungeDogyeom.ts', import.meta.url)));
 const lessonLib = loadTs(fileURLToPath(new URL('../src/lib/loungeLesson.ts', import.meta.url)));
 const trainingLib = loadTs(fileURLToPath(new URL('../src/lib/loungeTraining.ts', import.meta.url)));
 const classLib = loadTs(fileURLToPath(new URL('../src/lib/loungeClass.ts', import.meta.url)));
@@ -48,7 +49,7 @@ const turnsLib = loadTs(fileURLToPath(new URL('../src/lib/loungeTurnPersistence.
 const plansLib = compile('../src/lib/loungePlans.ts');
 const adminLib = compile('../src/lib/loungeAdmin.ts');
 const scheduledCallLib = compile('../src/lib/loungeScheduledCall.ts');
-const handler = compile('../api/lounge.ts', path => path.endsWith('loungeClass') ? classLib : path.endsWith('loungeClassContent') ? {} : path.endsWith('loungeTraining') ? trainingLib : path.endsWith('loungeLesson') ? lessonLib : path.endsWith('loungeAdmin') ? adminLib : path.endsWith('loungeScheduledCall') ? scheduledCallLib : path.endsWith('loungePlans') ? plansLib : path.endsWith('loungeTurnPersistence') ? turnsLib : path.endsWith('loungeSaju') ? sajuLib : path.endsWith('loungeConsult') ? consultLib : path.endsWith('loungeMessenger') ? messengerLib : path.endsWith('loungePersonas') ? personasLib : path.endsWith('loungeStory') ? storyLib : path.endsWith('loungeScenarios') ? scenariosLib : path.endsWith('loungeModels') ? modelsLib : path.endsWith('loungeCustomCharacters') ? customLib : path.endsWith('loungeReplies') ? repliesLib : path.endsWith('loungeStudy') ? study : path.endsWith('loungeFilmStudy') ? filmStudy : path.endsWith('loungeSession') ? sessionLib : path.endsWith('/relationship') ? relationshipLib : path.endsWith('loungeCharacters') ? charactersLib : path.endsWith('loungeKnowledge') ? knowledgeLib : lounge).default;
+const handler = compile('../api/lounge.ts', path => path.endsWith('loungeDogyeom') ? dogyeomLib : path.endsWith('loungeClass') ? classLib : path.endsWith('loungeClassContent') ? {} : path.endsWith('loungeTraining') ? trainingLib : path.endsWith('loungeLesson') ? lessonLib : path.endsWith('loungeAdmin') ? adminLib : path.endsWith('loungeScheduledCall') ? scheduledCallLib : path.endsWith('loungePlans') ? plansLib : path.endsWith('loungeTurnPersistence') ? turnsLib : path.endsWith('loungeSaju') ? sajuLib : path.endsWith('loungeConsult') ? consultLib : path.endsWith('loungeMessenger') ? messengerLib : path.endsWith('loungePersonas') ? personasLib : path.endsWith('loungeStory') ? storyLib : path.endsWith('loungeScenarios') ? scenariosLib : path.endsWith('loungeModels') ? modelsLib : path.endsWith('loungeCustomCharacters') ? customLib : path.endsWith('loungeReplies') ? repliesLib : path.endsWith('loungeStudy') ? study : path.endsWith('loungeFilmStudy') ? filmStudy : path.endsWith('loungeSession') ? sessionLib : path.endsWith('/relationship') ? relationshipLib : path.endsWith('loungeCharacters') ? charactersLib : path.endsWith('loungeKnowledge') ? knowledgeLib : lounge).default;
 const roomId = 'lounge-00000000-0000-4000-8000-000000000001';
 const topicBrief = { category: 'media', subcategory: 'film', work_title: 'Nocturnal Animals', creator: 'Tom Ford', reason: '서로 다르게 읽힌 선택이 마음에 남았다.', discussion: '인물의 책임을 어떻게 보는지 다른 해석을 듣고 싶다.' };
 const request = (body, authorization = 'Bearer example', origin) => new Request('https://app.test/api/lounge', { method: 'POST', headers: { Authorization: authorization, 'Content-Type': 'application/json', ...(origin ? { Origin: origin } : {}) }, body: JSON.stringify(body) });
@@ -60,6 +61,86 @@ const run = async (mock, task) => {
   globalThis.fetch = mock;
   try { await task(); } finally { globalThis.fetch = originalFetch; for (const name of ['OPENAI_API_KEY','SUPABASE_URL','SUPABASE_ANON_KEY','APP_ORIGIN']) { if (previous[name] === undefined) delete process.env[name]; else process.env[name] = previous[name]; } }
 };
+
+test('Dogyeom uses the selected model and paces follow-up questions using only the spoken chat', async t => {
+  const oldGeminiKey = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = 'gemini-key';
+  t.after(() => { if (oldGeminiKey === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = oldGeminiKey; });
+  const person = dogyeomLib.loungeDogyeomId;
+  const saved = [];
+  let openingRequest;
+  const selectedRequests = [];
+  const auxiliaryRequests = [];
+  let messages = [];
+  let claimedTurns = 0;
+  await withServiceKey(() => run(async (url, init) => {
+    if (url.includes('/auth/')) return result({ id: 'user-1' });
+    if (url.includes('claim_voice_lounge_host')) { claimedTurns++; return result('ticket'); }
+    if (url.includes('voice_lounge_rooms?')) return result([{ host_id: 'user-1', host_persona: person, capacity: 1,
+      companion_chat: true, voice_on: false, topic: dogyeomLib.loungeDogyeomTitle, memory: 'Unrelated stored note', ai_turns: claimedTurns,
+      ai_model: messages.length ? 'gemini-flash' : 'gpt', ...(messages.length ? { member_persona: { id: 'p1' } } : {}) }]);
+    if (url.includes('voice_lounge_messages?')) return result(messages);
+    if (url.includes('voice_lounge_members?')) return result([{ user_id: 'user-1', nickname: 'Hidden nickname', last_seen: '' }]);
+    if (url.includes('lounge_member_personas?')) return result([{ id: 'p1', call_name: '이슬', story_character: person, story: 'Unrelated persona story' }]);
+    if (url.includes('voice_lounge_relationships?') || url.includes('voice_lounge_memories?') || url.includes('voice_lounge_companion_state?')) return result([]);
+    if (url.includes('lounge_turn_models') || url.includes('release_voice_lounge_host')) return result(true);
+    if (url.endsWith('/embeddings') || url.endsWith('/responses') && openingRequest) auxiliaryRequests.push(url);
+    if (url.endsWith('/responses') && !openingRequest) {
+      openingRequest = JSON.parse(init.body);
+      return modelAnswer({ text: dogyeomLib.loungeDogyeomGreeting, inner_voice: '어떤 말부터 꺼낼지 기다리고 싶었다.' });
+    }
+    if (url.includes(`models/${modelsLib.loungeGeminiModelFor('gemini-flash')}:streamGenerateContent`)) {
+      selectedRequests.push(JSON.parse(init.body));
+      const reply = JSON.stringify({ text: '가까워지고 싶으면서도 거리를 두고 싶은 마음이 있나 봐요.', inner_voice: '조금 더 듣고 싶었다.' });
+      return new Response(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: reply }] }, finishReason: 'STOP' }] })}\n\n`, { headers: { 'content-type': 'text/event-stream' } });
+    }
+    if (url.includes('finish_voice_lounge_reply')) {
+      saved.push(JSON.parse(init.body));
+      return result(true);
+    }
+    throw new Error(`Unexpected support chat request: ${url}`);
+  }, async () => {
+    const opening = await handler(request({ action: 'host', roomId, reason: 'opening', stream: true }));
+    assert.match(await opening.text(), /"type":"saved"/);
+    messages = [
+      { id: 2, kind: 'human', text: '연애할 때는 가까워지고 싶은데, 상대가 다가오면 제가 먼저 피하게 돼요.', nickname: 'Hidden nickname' },
+      { id: 1, kind: 'host', text: '거절이 두려운 건가요, 아니면 가까워지는 게 부담스러운 건가요？', nickname: 'AI 사회자' },
+    ];
+    const followup = await handler(request({ action: 'host', roomId, reason: 'followup', stream: true, innerVoice: 'off' }));
+    assert.match(await followup.text(), /"type":"saved"/);
+    messages = [
+      { id: 4, kind: 'human', text: '왜 두 마음이 같이 드는 걸까요?', nickname: 'Hidden nickname' },
+      { id: 3, kind: 'host', text: lounge.joinLoungeInnerVoice('가까워지고 싶은 마음도 있는 듯해요.', '어떤 말을 이어 갈까?'), nickname: 'AI 사회자' },
+      ...messages,
+    ];
+    const next = await handler(request({ action: 'host', roomId, reason: 'followup', stream: true, innerVoice: 'off' }));
+    assert.match(await next.text(), /"type":"saved"/);
+  }));
+  assert.equal(saved.length, 3);
+  assert.deepEqual(auxiliaryRequests, []);
+  assert.equal(openingRequest.model, 'gpt-6-luna');
+  assert.equal(JSON.parse(openingRequest.input).previous_reply_asked_question, false);
+  assert.match(saved[0].p_text, /어떤 말부터 꺼낼지 기다리고 싶었다/);
+  assert.doesNotMatch(saved[1].p_text, /조금 더 듣고 싶었다/);
+  const [afterQuestion, afterStatement] = selectedRequests;
+  const instructions = afterQuestion.systemInstruction.parts[0].text;
+  assert.match(instructions, /20~30대를 포함한 모든 성인/);
+  assert.match(instructions, /두 해석이나 감정 사이에서 고르게 하지 않아요/);
+  assert.match(instructions, /질문 없이 이어가요/);
+  assert.match(instructions, /대화 방식에 대한 지적은 바로 반영해요/);
+  assert.match(instructions, /위로와 경청/);
+  assert.match(instructions, /무의식적 동기나 갈등의 가능성/);
+  assert.match(instructions, /확인한 사실과 이렇게 읽을 수 있는 가능성을 구분해요/);
+  assert.match(instructions, /동의 없이 찾아가거나 그 사람의 공간 앞에서 기다리지 말라고/);
+  assert.match(instructions, /안전은 다른 모든 대화 규칙보다 우선이에요/);
+  assert.deepEqual(JSON.parse(afterQuestion.contents[0].parts[0].text), {
+    reason: 'followup', member_persona: { call_name: '이슬' }, previous_reply_asked_question: true,
+    recent: messages.slice(2).reverse().map(({ kind, text }) => ({ kind, text })),
+  });
+  const nextInput = JSON.parse(afterStatement.contents[0].parts[0].text);
+  assert.equal(nextInput.previous_reply_asked_question, false);
+  assert.equal(nextInput.recent.at(-2).text, '가까워지고 싶은 마음도 있는 듯해요.');
+});
 
 test('the uptime watch asks GET ?health and gets an answer at once, with no login, database or model (2026-11-25)', async () => {
   const calls = [];
@@ -256,7 +337,7 @@ test('only the first group host turn permits a pass reminder and research announ
 });
 
 test('solo starts and continues a brief conversation without group introductions or pass instructions', async () => {
-  for (const host of lounge.loungeHosts) for (const [reason, aiTurns] of [['opening', 1], ['followup', 2], ['requested', 3]]) {
+  for (const host of lounge.loungeHosts.filter(item => lounge.isLoungeRelationshipHost(item.id))) for (const [reason, aiTurns] of [['opening', 1], ['followup', 2], ['requested', 3]]) {
     await run(async (url, init) => {
       if (url.includes('/auth/')) return result({ id: 'host' });
       if (url.includes('claim_voice_lounge_host')) return result('ticket');
@@ -854,7 +935,7 @@ function roomRecoveryFixture(failure, { chat = true, group = false, incomingRing
   const scope = {
     LoungeApiError: client.LoungeApiError, isLoungeChatRoom: lounge.isLoungeChatRoom,
     loungeSoloTiming: lounge.loungeSoloTiming, loungeHostCooldownMs: lounge.loungeHostCooldownMs,
-    readLoungeStream: streaming.readLoungeStream, roomId, incomingRing, answerAttempt: 'picked-up',
+    readLoungeStream: streaming.readLoungeStream, roomId, incomingRing, answerAttempt: 'picked-up', endingIncoming: ref(false),
     Date: { now: () => now }, console: { warn: (...args) => diagnostics.push(args), info: () => {} },
     current: ref({ room: { id: roomId, host_id: 'me', capacity: group ? 4 : 1, space_id: group ? 'table' : null, voice_on: !chat, status: 'active' },
       messages: [{ id: 1, kind: 'human' }], restrictedIds: [], isHost: true,
@@ -1033,7 +1114,10 @@ test('stored host style controls both text and PCM/MP3 speech, including voice, 
         if (url.includes('voice_lounge_messages?') || url.includes('voice_lounge_members?')) return result([]);
         if (url.endsWith('/responses')) {
           const body = JSON.parse(init.body);
-          assert.ok(charactersLib.getLoungeCharacter(host.id)?.bible ? body.instructions.includes('캐릭터 바이블(') : body.instructions.includes(host.companion), 'selected personality reaches the conversation model');
+          const personality = host.id === dogyeomLib.loungeDogyeomId
+            ? dogyeomLib.loungeDogyeomInstructions
+            : charactersLib.getLoungeCharacter(host.id)?.bible ? '캐릭터 바이블(' : host.companion;
+          assert.ok(body.instructions.includes(personality), 'selected personality reaches the conversation model');
           assert.doesNotMatch(body.instructions, /유재석|김이나/);
           return result({ output: [{ content: [{ type: 'output_text', text: JSON.stringify({ text: spoken, memory: '' }) }] }] });
         }
@@ -1419,9 +1503,9 @@ test('the relationship endpoint returns the stage, labels and scores to players,
   }
 });
 
-test('every host has a relationship configuration and instructions for both one-to-one and group rooms', () => {
+test('relationship hosts have a configuration and instructions for both one-to-one and group rooms', () => {
   for (const id of ['auditor', 'closer', 'diplomat', 'ina', 'jaeseok', 'shaman', 'trickster', 'velvet']) assert.ok(lounge.loungeHosts.some(host => host.id === id), `the original ${id} is still a host`);
-  assert.deepEqual(lounge.loungeHosts.map(host => host.id).sort(), Object.keys(relationshipLib.relationshipConfigs).sort(), 'a host and its relationship configuration come together');
+  assert.equal(lounge.isLoungeRelationshipHost(dogyeomLib.loungeDogyeomId), false);
   for (const id of lounge.loungeRelationshipHostIds) {
     assert.ok(lounge.loungeHosts.some(host => host.id === id));
     assert.ok(relationshipLib.getRelationshipConfig(id), id);
@@ -1430,7 +1514,7 @@ test('every host has a relationship configuration and instructions for both one-
   }
   assert.deepEqual(Object.keys(relationshipLib.relationshipConfigs).sort(), [...lounge.loungeRelationshipHostIds].sort());
   assert.equal(lounge.isLoungeRelationshipHost('sunny'), false);
-  for (const host of lounge.loungeHosts) {
+  for (const host of lounge.loungeHosts.filter(item => lounge.isLoungeRelationshipHost(item.id))) {
     assert.ok(host.companion.length > 0 && charactersLib.getLoungeCharacter(host.id), `${host.id} has its own voice`);
     assert.match(charactersLib.loungeOneToOneCharacterRules, /거절과 불편함은 존중하고 위협·강요/, 'shared boundaries reach every host without duplicating them in every profile');
     assert.ok(host.instruction.length > 200 && host.instruction.includes('여럿일 때'), `${host.id} has a real group instruction`);

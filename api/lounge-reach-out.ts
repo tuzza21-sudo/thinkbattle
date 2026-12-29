@@ -1,5 +1,6 @@
 import { loungeListedCharacters as loungeCharacters } from '../src/lib/loungeCharacters';
 import { loungeHosts } from '../src/lib/lounge';
+import { loungeDogyeomId } from '../src/lib/loungeDogyeom';
 import { cleanReachOutLine, reachOutHourAllowed, reachOutInstructions, reachOutPolicyFor, reachOutQualifies, reachedOutToday } from '../src/lib/loungeReachOut';
 import { firebaseAccessToken, readServiceAccount, sendPushToToken } from '../src/lib/pushServer';
 
@@ -36,6 +37,7 @@ async function chatToReach(userId: string, now: number) {
   const rooms = await rows<Room & { status: string }>(`/rest/v1/voice_lounge_rooms?host_id=eq.${userId}&capacity=eq.1&space_id=is.null&select=id,host_persona,memory,status,created_at&order=created_at.desc`);
   const byCharacter = new Map<string, Array<Room & { status: string }>>();
   for (const room of rooms) {
+    if (room.host_persona === loungeDogyeomId) continue;
     if (!loungeHosts.some(host => host.id === room.host_persona) || !loungeCharacters.some(character => character.id === room.host_persona)) continue; // a member's own character is not reached out from
     byCharacter.set(room.host_persona, [...(byCharacter.get(room.host_persona) ?? []), room]);
   }

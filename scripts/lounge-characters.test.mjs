@@ -8,6 +8,8 @@ const { loungeCharacters, loungeFewShotTurn, loungePersonaPrompt, loungeBiblePro
 const { loungeTurnConditions, normalizeLoungeCompanionState } = loadTs(fileURLToPath(new URL('../src/lib/loungeMessenger.ts', import.meta.url)));
 const { relationshipConfigs, defaultEventEffects, protectiveEvents, relationshipEventTypes } = loadTs(fileURLToPath(new URL('../src/lib/relationship/index.ts', import.meta.url)));
 const { loungeHosts, loungeThemes, loungeHostGroups, loungeCharacterProfiles, loungeHostThemes, loungeEngineVoice } = loadTs(fileURLToPath(new URL('../src/lib/lounge.ts', import.meta.url)));
+const { loungeDogyeomId } = loadTs(fileURLToPath(new URL('../src/lib/loungeDogyeom.ts', import.meta.url)));
+const relationshipCharacters = loungeCharacters.filter(character => character.id !== loungeDogyeomId);
 const effect = (config, event) => (config.events[event] ?? defaultEventEffects[event]).deltas;
 const values = deltas => Object.values(deltas);
 
@@ -20,7 +22,7 @@ test('every host has a character page with a real theme and an existing photo', 
 });
 
 test('the conversations a page recommends raise that character\'s scores, and the ones it warns about lower them', () => {
-  for (const character of loungeCharacters) {
+  for (const character of relationshipCharacters) {
     const config = relationshipConfigs[character.id];
     assert.ok(config, `${character.id}: no relationship configuration`);
     for (const move of character.wins) {
@@ -36,7 +38,7 @@ test('the conversations a page recommends raise that character\'s scores, and th
 });
 
 test('every strong driver of a character (a change of 4 or more) is explained on its page', () => {
-  for (const character of loungeCharacters) {
+  for (const character of relationshipCharacters) {
     const config = relationshipConfigs[character.id], listed = new Set([...character.wins, ...character.losses].map(m => m.event));
     for (const event of relationshipEventTypes) {
       if (protectiveEvents.includes(event)) continue; // Hardship is never presented as a way to win someone over.
@@ -56,7 +58,7 @@ test('“gentle” only promises what the configuration forgives, for whichever 
 });
 
 test('a page shows a final note only where the closest stage is switched off', () => {
-  for (const character of loungeCharacters) {
+  for (const character of relationshipCharacters) {
     const hidden = relationshipConfigs[character.id].stages.some(stage => stage.enabled === false);
     assert.equal(Boolean(character.beyond), hidden, `${character.id}: beyond note and disabled stage disagree`);
   }
@@ -142,7 +144,8 @@ test('every host is fully set up: lobby group and card, background, voice and it
     const backgrounds = loungeHostThemes[host.id];
     assert.ok(backgrounds?.length && backgrounds.every(id => loungeThemes.some(theme => theme.id === id)), missing('a background (loungeHostThemes)'));
     assert.equal(typeof loungeEngineVoice('eleven', host.id, undefined), 'string', missing('an ElevenLabs voice (loungeEngineVoices.eleven or the gender in houseVoiceGender)'));
-    for (const file of [host.portrait, host.voiceSample]) assert.ok(existsSync(fileURLToPath(new URL(`../public${file.split('?')[0]}`, import.meta.url))), missing(`the file ${file} (scripts/generate-lounge-character-portraits.mjs, generate-lounge-voice-sample.mjs)`));
+    const media = host.id === loungeDogyeomId ? [host.portrait] : [host.portrait, host.voiceSample];
+    for (const file of media) assert.ok(file && existsSync(fileURLToPath(new URL(`../public${file.split('?')[0]}`, import.meta.url))), missing(`the file ${file} (scripts/generate-lounge-character-portraits.mjs, generate-lounge-voice-sample.mjs)`));
   }
 });
 

@@ -305,7 +305,7 @@ function LoungeNewCast({ topics }: { topics: Record<string, string[]> }) {
     </header>
     <LoungeRow label="신규 캐릭터" className="lounge-cast-row lounge-new-row">
       {cards.map(card => <li key={card.id}>
-        <Link to={card.link} className="lounge-cast-card">
+        <Link to={card.link} className="lounge-cast-card" data-character-id={card.id}>
           {card.portrait ? <img src={card.portrait} alt={`${card.name}의 사진`} loading="lazy" style={{ background: card.color }} /> : <span className="lounge-cast-card-empty" aria-hidden="true">✨</span>}
           <b className="lounge-new-badge">NEW</b>
           <span><strong>{card.name}</strong><small>{card.job}</small><TopicPill titles={card.titles} /></span>

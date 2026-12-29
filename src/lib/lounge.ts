@@ -1,4 +1,5 @@
 import type { LoungeRoomScenario } from './loungeScenarios.js';
+import { loungeDogyeomGreeting, loungeDogyeomId, loungeDogyeomInstructions, loungeDogyeomTitle } from './loungeDogyeom.js';
 
 export const loungeHosts = [
   {
@@ -392,13 +393,20 @@ export const loungeHosts = [
     speechInstruction: '한국어로 30대 중반 여성, 낮고 따뜻한 중저음. 바 뒤에서 잔을 기울이듯 천천히 말하고, 말끝에 작은 웃음기가 있다. 설명할 때는 또렷하되 강의조가 되지 않게, 놀릴 때는 반 박자 쉬고 짧게. 과장된 연기, 느끼한 속삭임, 영업하는 밝은 톤, 고함은 피한다. 상대가 힘들어하는 내용에서는 장난을 거두고 낮고 차분하게 말한다.',
     sampleText: '이 잔, 코로 먼저 맡아 보세요. 자두 같기도 하고 젖은 돌 같기도 하죠. 틀린 말은 없어요. 지금 기분에 맞는 쪽이 정답이에요.',
   },
+  {
+    id: loungeDogyeomId, name: loungeDogyeomTitle, tag: '욕망과 무의식을 탐색하는', emoji: '🍵', color: '#c7b49c',
+    portrait: '/lounge/host-han-dogyeom-v2.webp', voiceSample: '', voiceLabel: '차분한 중저음 · 또렷한 해요체',
+    description: '꿈과 욕망, 자꾸 되풀이되는 관계에서 마음의 실마리를 찾는 한도겸',
+    greeting: loungeDogyeomGreeting, instruction: loungeDogyeomInstructions, companion: loungeDogyeomInstructions,
+    voice: 'onyx', speechSpeed: 1, speechInstruction: '한국어로 차분하게 대화하는 40대 초반 남성. 또렷한 해요체로 말하고 중요한 질문 앞에서 자연스럽게 숨을 고른다.', sampleText: loungeDogyeomGreeting,
+  },
 ] as const;
 /**
  * Every host has a relationship configuration. In a one-to-one room the relationship builds up and
  * changes how the character speaks; in a room with other people it never changes and the character
  * only helps as a light moderator.
  */
-export const loungeRelationshipHostIds: readonly string[] = loungeHosts.map(host => host.id);
+export const loungeRelationshipHostIds: readonly string[] = loungeHosts.filter(host => host.id !== loungeDogyeomId).map(host => host.id);
 /**
  * Characters taken off the site (2026-11-30, by the owner): 이한결 (shaman), whose tarot and saju consulting card companies
  * will not accept for payment. Their data stays for the rooms already in the database, but no list, page, search page or
@@ -433,7 +441,7 @@ const loungeEngineLoudness: Partial<Record<LoungeSpeechEngine, Record<string, nu
 export const getLoungeHostLoudness = (id?: string | null, engine: LoungeSpeechEngine = 'openai') => (engine === 'openai' ? loungeHostLoudness : loungeEngineLoudness[engine] ?? {})[id ?? ''] ?? 1;
 /** How the lobby groups the eight hosts: two easygoing defaults and six stronger personalities. */
 export const loungeHostGroups = [
-  { id: 'basic', title: '기본형', subtitle: '편안한 대화', description: '부담 없이 이야기를 풀어 가는 진행자예요. 처음이라면 여기서 시작해 보세요.', hostIds: ['jaeseok', 'ina', 'guide', 'explorer', 'mio', 'soyul'] },
+  { id: 'basic', title: '기본형', subtitle: '편안한 대화', description: '부담 없이 이야기를 풀어 가는 진행자예요. 처음이라면 여기서 시작해 보세요.', hostIds: ['jaeseok', 'ina', 'guide', 'explorer', 'mio', 'soyul', loungeDogyeomId] },
   { id: 'challenge', title: '도전형', subtitle: '개성이 강한 상대', description: '쉽게 맞춰 주지 않고 생각을 시험해요. 날은 주장과 계획에만 세우고 사람은 깎아내리지 않아요.', hostIds: ['auditor', 'closer', 'velvet', 'trickster', 'diplomat', 'shaman', 'poker', 'teacher', 'interpreter', 'influencer'] },
 ] as const;
 // Every character a member creates has a relationship too (from the type they picked).
@@ -444,6 +452,7 @@ export const isLoungeRelationshipHost = (id?: string | null) => loungeRelationsh
  * (its id begins with c_). `story` sends the card to the character's stories. Change this list when the next ones arrive.
  */
 export const loungeNewCharacters: ReadonlyArray<{ id: string; headline: string; story?: boolean }> = [
+  { id: loungeDogyeomId, headline: '꿈과 욕망, 반복되는 관계에서 내 마음을 이해하는 정신분석 대화' },
   { id: 'soyul', headline: '한남동 와인바에서 잔으로 취향을 읽는 소믈리에', story: true },
   { id: 'influencer', headline: '팔로워 28만, 화려하고 조금 재수 없는 32세 패션 인플루언서', story: true },
   { id: 'mio', headline: '관광 안내책자에서 빠진 일본을 보여 주는 36세 로컬 문화 기록가', story: true },
@@ -457,6 +466,7 @@ export const loungeNewCharacters: ReadonlyArray<{ id: string; headline: string; 
 /** The order of the regular cast row on the lobby (2026-10-27); the new characters are not in it. The data order of loungeCharacters is unchanged. */
 export const loungeLobbyCastOrder: readonly string[] = ['closer', 'diplomat', 'auditor', 'jaeseok', 'velvet', 'trickster'];
 export const loungeCharacterProfiles: Record<string, { traits: readonly string[]; summary: string }> = {
+  [loungeDogyeomId]: { traits: ['욕망과 무의식', '꿈과 자유연상', '반복되는 관계'], summary: '20~30대를 포함한 성인이라면 연애에서 되풀이되는 선택, 인정받고 싶은 마음, 잠에서 깨도 남는 꿈을 이야기할 수 있어요. 실제로 겪은 장면에서 출발해 무엇을 바랐고 무엇이 두려웠는지 한 가지씩 살펴봐요.' },
   ina: { traits: ['설레게 튕기는 밀당', '재치 있는 티키타카', '따뜻한 현실주의자'], summary: '출판 편집자 윤서연. 편안하게 웃다가 예상치 못한 직설 한마디로 설레게 하고, 한 걸음 다가오면 살짝 물러서요. 받아치는 재미를 아는 사람이에요.' },
   jaeseok: { traits: ['함께 웃는 유머', '재치 있는 관찰', '둘만의 농담'], summary: '재밌게 떠들고 싶을 때. 대화가 쌓일수록 둘만 아는 농담이 생겨요.' },
   auditor: { traits: ['선택하는 자신감', '단정한 받아치기', '먼저 다가오는 진심'], summary: '자기 삶이 충실한 37세 HBM 엔지니어 서도현. 테니스와 요리, 피노 누아를 즐기고, 떠보는 말엔 한 수 위에서 짧게 받아쳐요. 처음부터 자리를 이끌고, 마음이 가면 먼저 연락하고 먼저 말해요. 종목은 말하지 않아요.' },
@@ -589,6 +599,7 @@ export type LoungeThemeId = typeof loungeThemes[number]['id'];
 export const getLoungeTheme = (id?: string | null) => loungeThemes.find(theme => theme.id === id) ?? loungeThemes[0];
 /** The backgrounds each character's conversations can use. A room picks one of its character's list. */
 export const loungeHostThemes: Record<string, readonly LoungeThemeId[]> = {
+  [loungeDogyeomId]: ['hotellobby'],
   jaeseok: ['hotel'], ina: ['cafe'], auditor: ['hotellobby'], closer: ['boardroom'],
   velvet: ['cocktailbar'], trickster: ['theater'], diplomat: ['embassy'],
   guide: ['arnobridge'],
@@ -783,7 +794,7 @@ export function loungeSpeechAllowance(limits: { member: number; total: number },
 // for its gender, read from its OpenAI voice. LOUNGE_VOICE_IDS (JSON: { "gemini" | "eleven" | "typecast": { "<host id>"
 // or "female" | "male": "<voice>" } }) replaces any of them without a release: the ElevenLabs ones are premade voices
 // to start with, and Typecast has none until its voices are chosen there.
-const houseVoiceGender: Record<string, 'female' | 'male'> = { jaeseok: 'male', ina: 'female', auditor: 'male', closer: 'male', velvet: 'female', trickster: 'male', diplomat: 'female', guide: 'male', shaman: 'male', poker: 'male' , teacher: 'female' , interpreter: 'male' , explorer: 'female' , mio: 'female' , influencer: 'female' , soyul: 'female' };
+const houseVoiceGender: Record<string, 'female' | 'male'> = { jaeseok: 'male', ina: 'female', auditor: 'male', closer: 'male', velvet: 'female', trickster: 'male', diplomat: 'female', guide: 'male', shaman: 'male', poker: 'male' , teacher: 'female' , interpreter: 'male' , explorer: 'female' , mio: 'female' , influencer: 'female' , soyul: 'female', [loungeDogyeomId]: 'male' };
 /** A house character's gender, for the filter on the home (2026-11-17); undefined for a character that is not a house one. */
 export const loungeHouseGender = (id: string): 'female' | 'male' | undefined => houseVoiceGender[id];
 const openAiFemaleVoices = new Set(['nova', 'shimmer', 'coral', 'marin', 'sage', 'alloy']);

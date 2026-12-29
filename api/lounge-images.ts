@@ -1,4 +1,5 @@
 import { isLoungeCustomCharacterId, loungeThemes } from '../src/lib/lounge.js';
+import { loungeDogyeomId } from '../src/lib/loungeDogyeom.js';
 import { normalizeLoungeRoomScenario } from '../src/lib/loungeScenarios.js';
 import { decideSceneFollow, readEngineScene, readSceneFollow, sceneForMatch } from '../src/lib/loungeSceneFollow.js';
 import { loungeStoryEpisodeAt, loungeStoryEpisodesOn, normalizeLoungeStoryState } from '../src/lib/loungeStory.js';
@@ -158,11 +159,12 @@ async function memberPhoto(context: Context, authorization: string, anon: string
       registerLoungeCustomCharacterRow(row, loungeCustomPortraitUrl(context.base, row.portrait_path));
     }
     const userHeaders = { apikey: anon, Authorization: authorization };
-    const [messagesResponse, relationshipResponse] = await Promise.all([
+    // In this room the photo request is separate from the user's analysis conversation.
+    const [messagesResponse, relationshipResponse] = characterId === loungeDogyeomId ? [] : await Promise.all([
       timed(`${context.base}/rest/v1/voice_lounge_messages?room_id=eq.${encodeURIComponent(roomId)}&order=id.desc&limit=12&select=kind,text`, { headers: userHeaders }),
       timed(`${context.base}/rest/v1/voice_lounge_relationships?user_id=eq.${encodeURIComponent(userId)}&character_id=eq.${encodeURIComponent(characterId)}&select=*`, { headers: serviceHeaders(context) }).catch(() => null),
     ]);
-    const recent = messagesResponse.ok ? (await messagesResponse.json() as Array<{ kind: string; text: string }>).reverse().map(message => ({ speaker: message.kind === 'host' ? '나' : '상대', text: message.text.slice(0, 300) })) : [];
+    const recent = messagesResponse?.ok ? (await messagesResponse.json() as Array<{ kind: string; text: string }>).reverse().map(message => ({ speaker: message.kind === 'host' ? '나' : '상대', text: message.text.slice(0, 300) })) : [];
     const config = getRelationshipConfig(characterId);
     const rows = relationshipResponse?.ok ? await relationshipResponse.json() as RelationshipRow[] : [];
     const stored = config ? applyDecay(relationshipFromRow(config, rows[0]), config, new Date()) : undefined;
@@ -322,13 +324,14 @@ async function sceneBackground(context: Context, userId: string, roomId: string,
   // An automatic ask (the page after a reply, or on opening) follows the v4 engine's scene (loungeSceneFollow.ts): at the start
   // the stated place, at once on an explicit move, otherwise only when the scene has settled somewhere else for a while.
   let followNote: { key: string; at: number; place: string } | undefined;
-  let scene = automatic ? undefined : episode?.scene || loungeSceneFromMemory(room.memory) || scenario?.place;
+  const roomPlace = room.host_persona === loungeDogyeomId ? '서울 서촌의 조용한 상담실' : loungeSceneFromMemory(room.memory) || scenario?.place;
+  let scene = automatic ? undefined : episode?.scene || roomPlace;
   if (automatic) {
     const stateRows = room.host_persona ? await timed(`${context.base}/rest/v1/voice_lounge_companion_state?user_id=eq.${userId}&character_id=eq.${encodeURIComponent(room.host_persona)}&room_id=eq.${encodeURIComponent(roomId)}&select=state`, { headers: serviceHeaders(context) }) : undefined;
     const [stateRow] = stateRows?.ok ? await stateRows.json() as Array<{ state: unknown }> : [];
     const engine = readEngineScene(stateRow?.state);
     const now = Date.now();
-    const decision = decideSceneFollow({ scene: engine.scene, memoryLine: loungeSceneFromMemory(room.memory) || scenario?.place, sceneTurns: engine.scene ? engine.sceneTurns : 99, change: engine.change, follow: readSceneFollow(room.background?.follow), story: Boolean(scenario), storyPlace: scenario?.place, manual: Boolean(hand), pickedAt, now });
+    const decision = decideSceneFollow({ scene: engine.scene, memoryLine: roomPlace, sceneTurns: engine.scene ? engine.sceneTurns : 99, change: engine.change, follow: readSceneFollow(room.background?.follow), story: Boolean(scenario), storyPlace: scenario?.place, manual: Boolean(hand), pickedAt, now });
     if (decision.action === 'keep') return json({ background: null });
     followNote = { key: decision.key, at: now, place: decision.place };
     scene = sceneForMatch(engine.scene, decision.place);
@@ -462,7 +465,7 @@ async function dailyPosts(context: Context) {
   const todayStart = new Date(Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate()) - 9 * 3_600_000).toISOString();
   const done = await timed(`${context.base}/rest/v1/lounge_character_posts?source=eq.daily&created_at=gte.${encodeURIComponent(todayStart)}&select=character_id`, { headers: serviceHeaders(context) });
   const posted = new Set(done.ok ? (await done.json() as Array<{ character_id: string }>).map(row => row.character_id) : []);
-  const waiting = loungeCharacters.filter(character => !posted.has(character.id));
+  const waiting = loungeCharacters.filter(character => character.id !== loungeDogyeomId && !posted.has(character.id));
   const results = await Promise.allSettled(waiting.map(async character => {
     const previous = await timed(`${context.base}/rest/v1/lounge_character_posts?character_id=eq.${character.id}&visibility=eq.public&order=created_at.desc&limit=5&select=scene`, { headers: serviceHeaders(context) });
     const scene = await writeScene(context, character.id, 'daily', { now: loungePhotoNow(), previous: previous.ok ? (await previous.json() as Array<{ scene: string }>).map(row => row.scene) : [] });

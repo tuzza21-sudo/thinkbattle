@@ -57,6 +57,7 @@
 .lounge-cast-card { position:relative; display:block; width:100%; aspect-ratio:3/4; padding:0; border:0; border-radius:16px; overflow:hidden; background:#2b2a24; cursor:pointer; box-shadow:0 10px 28px #2b2a2022; }
 .lounge-cast-card img { display:block; width:100%; height:100%; object-fit:cover; transition:transform .35s ease; }
 .lounge-cast-card:hover img { transform:scale(1.04); }
+.lounge-cast-card[data-character-id="handogyeom"] > img { scale:1.62; transform-origin:50% 34%; }
 .lounge-cast-card:focus-visible { outline:3px solid var(--l-green); outline-offset:3px; }
 .lounge-cast-card>span { position:absolute; left:0; right:0; bottom:0; display:grid; gap:2px; padding:48px 14px 13px; background:linear-gradient(180deg,#0f0f0c00 0%,#0f0f0cd9 100%); color:#fffaf0; text-align:left; }
 .lounge-cast-card strong { font-size:19px; font-weight:800; letter-spacing:-.5px; }

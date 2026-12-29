@@ -1,3 +1,4 @@
+import { loungeDogyeomId, loungeDogyeomNotice } from './loungeDogyeom';
 import { loungeListedCharacters as loungeCharacters, type LoungeCharacter } from './loungeCharacters';
 import { loungeHosts } from './lounge';
 import { loungeCallMinutes, loungeFreePlan, loungePhotoMonthly, loungePlans } from './loungePlans';
@@ -532,6 +533,7 @@ const searchSafeRole = (character: LoungeCharacter) => {
 export function seoCharacterPage(character: LoungeCharacter) {
   const voice = seoCharacterVoice(character);
   const program = loungePrograms.find(item => item.id === character.id);
+  const supportChat = character.id === loungeDogyeomId;
   const role = searchSafeRole(character);
   const traits = character.personality.filter(item => !searchTextBanned.test(`${item.label} ${item.text}`)).slice(0, 4).map(item => `${item.label}: ${firstSentences(item.text, 90)}`);
   const callLine = `대화방의 ‘음성(전화)모드’ 버튼으로 ${character.name}${voice ? `의 목소리(${voice})` : ''}와 실시간 목소리 대화를 할 수 있어요. 통화 시간은 이용권에 따라 달라요(Plus 월 ${callMinutes}분).`;
@@ -553,10 +555,12 @@ export function seoCharacterPage(character: LoungeCharacter) {
   }
   return {
     path: `/lounge/characters/${character.id}`,
-    title: `${character.name} — ${character.job} AI 캐릭터와 목소리로 대화 · 사석에서`,
-    description: `${character.name}(${character.job}). ${firstSentences(role, 70).replace(/[.…]+$/, '')}. AI로 만든 가상의 인물과 목소리로 직접 이야기해 보세요.`,
+    title: supportChat ? '한도겸 — 성인을 위한 AI 정신분석 대화 · 사석에서' : `${character.name} — ${character.job} AI 캐릭터와 목소리로 대화 · 사석에서`,
+    description: supportChat
+      ? '정신분석 AI 한도겸. 20~30대를 포함한 성인이 욕망과 무의식, 꿈, 반복되는 관계를 일대일 채팅과 음성으로 탐색해요.'
+      : `${character.name}(${character.job}). ${firstSentences(role, 70).replace(/[.…]+$/, '')}. AI로 만든 가상의 인물과 목소리로 직접 이야기해 보세요.`,
     h1: `${character.name} — ${character.job}`,
-    lead: character.tagline,
+    lead: supportChat ? `${character.tagline} ${loungeDogyeomNotice}` : character.tagline,
     quote: character.quote,
     about: character.story[0] ? firstSentences(character.story[0], 260) : role,
     role,

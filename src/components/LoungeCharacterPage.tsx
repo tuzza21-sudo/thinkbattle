@@ -5,7 +5,8 @@ import type { AppUser } from '../types';
 import { getLoungeHost, isLoungeCustomCharacterId, isLoungeWithdrawnHost, loungeCharacterProfiles, loungeListedHosts } from '../lib/lounge';
 import { getLoungeCharacter, koreanSubject, koreanWith, loungeCharacters } from '../lib/loungeCharacters';
 import { defaultEventEffects, metricName, relationshipConfigs, type RelationshipConfig, type RelationshipEventType } from '../lib/relationship';
-import { setLoungeCustomStatus, startLoungeCustomChat } from '../lib/loungeApi';
+import { setLoungeCustomStatus, startLoungeCustomChat, startLoungeDogyeom } from '../lib/loungeApi';
+import { loungeDogyeomId, loungeDogyeomNotice } from '../lib/loungeDogyeom';
 import { useLoungeCustomCharacter } from '../lib/loungeCustomClient';
 import type { LoungeCustomCharacterRow } from '../lib/loungeCustomCharacters';
 import { LoungeHostPortrait } from './LoungeHostPortrait';
@@ -54,15 +55,44 @@ function CustomActions({ row, user }: { row: LoungeCustomCharacterRow; user: App
   </>;
 }
 
+function LoungeDogyeomStart({ user, onLoginRequest }: { user: AppUser | null; onLoginRequest: () => void }) {
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const start = async () => {
+    if (!user || user.isAnonymous) { onLoginRequest(); return; }
+    setBusy(true);
+    setError('');
+    try {
+      const roomId = await startLoungeDogyeom(user.nickname);
+      navigate(`/lounge/${roomId}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '대화방을 열지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+      setBusy(false);
+    }
+  };
+  return <>
+    <p className="lounge-character-summary">{loungeDogyeomNotice} 채팅 내용은 대화 기록에 남아요.</p>
+    <div className="lounge-character-actions lounge-character-start">
+      <button type="button" className="lounge-character-cta" disabled={busy} onClick={() => void start()}>
+        {busy ? <LoaderCircle size={17} className="lounge-spin" /> : <MessageCircle size={17} />}
+        {user && !user.isAnonymous ? '정신분석 대화 시작하기' : '로그인하고 대화하기'}
+      </button>
+    </div>
+    {error && <p className="lounge-creator-notice error" role="alert">{error}</p>}
+  </>;
+}
+
 /**
  * A character's page, opened straight from the home (2026-10-29: the summary sheet in between is gone): their photo at
  * work with the name over it and the card's line under it, then the way into a conversation (the stories to start, as small cards under the
  * button, and the persona to be), a story from their life,
  * their temperament and the gallery. What moves the relationship is folded away at the end.
  */
-export function LoungeCharacterPage({ id, user }: { id: string; user: AppUser | null }) {
+export function LoungeCharacterPage({ id, user, onLoginRequest }: { id: string; user: AppUser | null; onLoginRequest: () => void }) {
   const custom = useLoungeCustomCharacter(id);
-  const scenarios = useLoungeScenarios(id);
+  const supportChat = id === loungeDogyeomId;
+  const scenarios = useLoungeScenarios(id, !supportChat);
   if (custom.missing) return <main className="lounge-join-gate"><Users size={40} /><h1>찾을 수 없는 인물이에요</h1><p>만든 사람이 지웠거나 공개되지 않은 캐릭터예요.</p><Link to="/">라운지로 돌아가기</Link></main>;
   if (!custom.ready) return <main className="lounge-join-gate"><LoaderCircle size={32} className="lounge-spin" /><h1>인물을 불러오는 중…</h1></main>;
   const character = isLoungeWithdrawnHost(id) ? undefined : getLoungeCharacter(id);
@@ -105,7 +135,7 @@ export function LoungeCharacterPage({ id, user }: { id: string; user: AppUser | 
           <div><dt>하는 일</dt><dd>{character.role}</dd></div>
           {made && <div><dt>관계</dt><dd>{host.tag}</dd></div>}
         </dl>}
-        {made ? <>
+        {supportChat ? <LoungeDogyeomStart user={user} onLoginRequest={onLoginRequest} /> : made ? <>
           {custom.row && <CustomActions row={custom.row} user={user} />}
           {picker && <div className="lounge-character-actions">{picker}</div>}
         </> : <><LoungeStoryStart scenarios={scenarios} user={user} extra={startExtra} label={loungeTravelStartLabels[character.id]} /><LoungePracticeNotes offers={offers} /></>}

@@ -2,6 +2,7 @@ import type { LoungeCallSchedule } from './loungeScheduledCall';
 import { supabase } from './supabase';
 import { isLoungeWithdrawnHost, loungeNeedsStudy, normalizeLoungeTopicBrief, type LoungeHelpKind, type LoungeSpeechEngine, type LoungeTopicBrief, type LoungeHostId, type LoungeAgeGroup, type LoungeThemeId, type LoungeRoom, type LoungeRoomSummary, type LoungeSpace, type LoungeSpaceTable, type LoungeOpenTable, type LoungeSpaceWait, type LoungeMember, type LoungeMessage, type LoungeTopicStudy } from './lounge';
 import type { LoungeHostReason, LoungeSession, LoungeSessionAction } from './loungeSession';
+import { loungeDogyeomId, loungeDogyeomTitle } from './loungeDogyeom';
 import type { RelationshipView } from './relationship/types';
 import type { LoungeCharacterPost } from './loungePhotos';
 import type { LoungeCustomCharacterRow, LoungeCustomPortraitUsage, LoungeCustomSheet } from './loungeCustomCharacters';
@@ -109,6 +110,9 @@ export const createLounge = async (persona: LoungeHostId, topic: string, capacit
   if (studyRequired) void prepareLoungeTopic(id).catch(() => {});
   return id;
 };
+export const startLoungeDogyeom = (nickname: string) => loungeRpc<string>('create_voice_lounge', {
+  p_persona: loungeDogyeomId, p_topic: loungeDogyeomTitle, p_capacity: 1, p_nickname: nickname, p_theme: 'hotellobby',
+});
 // A database still on an earlier draft of the spaces migration answers with fewer columns; fill them so the page renders.
 export const listLoungeSpaces = async () => (await loungeRpc<Array<Partial<LoungeSpace> & Pick<LoungeSpace, 'id' | 'name' | 'host_persona' | 'theme'>>>('list_voice_lounge_spaces', {}))
   .map((space): LoungeSpace => ({ capacity: 6, present_count: 0, topic: null, ...space, table_count: space.table_count ?? (space.present_count ? 1 : 0),

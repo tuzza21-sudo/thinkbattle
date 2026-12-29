@@ -1,3 +1,4 @@
+import { loungeDogyeomGreeting, loungeDogyeomId, loungeDogyeomInstructions } from '../src/lib/loungeDogyeom';
 import { loungeAnsweredCallWindowMs, loungeCallCasualGreetings, loungeCallGreeting, loungeCallId, loungeScheduledCallRule, loungeStartsScheduledLesson } from '../src/lib/loungeScheduledCall';
 import { drainLoungeTurns, type LoungePendingTurn, type LoungeTurnPayload, type LoungeTurnStore } from '../src/lib/loungeTurnPersistence';
 import { loungeMemberPersonaRule, loungePersonaStoryRule, loungePersonaStoryScenario, loungePersonaStoryScenarioId, loungeRoomPersona, loungeRoomPersonaStory, type LoungeMemberPersonaRow } from '../src/lib/loungePersonas';
@@ -1386,27 +1387,11 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
     if (!['opening', 'silence', 'followup', 'requested'].includes(String(body.reason))) return json({ error: '올바르지 않은 진행 요청이에요.' }, 400);
     if (body.requestKind !== undefined && !isLoungeHelpKind(body.requestKind)) return json({ error: '올바르지 않은 도움 요청이에요.' }, 400);
     const contextStarted = performance.now();
-    // The latest messages are read alongside the claim, so the embedding of what was just said (which finds both the
-    // character's knowledge and the user's memories) starts at once instead of after the rest of the context. On
-    // 2026-10-21 the knowledge lookup started only after it and added 0.25-1.28 s (0.68 s on average) to every reply.
+    // Read the latest messages during the claim to reduce the wait for the knowledge and memory lookup.
     const lookupGiveUp = new AbortController();
     const messagesRead = fetchTimed(`${url}/rest/v1/voice_lounge_messages?room_id=eq.${encodeURIComponent(roomId)}&order=id.desc&limit=24&select=id,user_id,nickname,kind,text,created_at`, { headers })
       .then(response => response.ok ? readJson<Array<{ nickname: string; kind: string; text: string; created_at?: string }>>(response, 'lounge') : null);
     messagesRead.catch(() => {});
-    const lookupQuery = messagesRead.then(rows => rows ? loungeKnowledgeQuery([...rows].reverse().filter(message => message.kind === 'human').map(message => message.text)) : '', () => '');
-    let embedMs: number | undefined, embedHedged = false;
-    const queryEmbedding = (async () => {
-      const query = await lookupQuery;
-      if (!query || !serviceHeaders || (process.env.LOUNGE_KNOWLEDGE === 'off' && process.env.LOUNGE_LONG_MEMORY === 'off')) return undefined;
-      const started = performance.now();
-      const embedBody = JSON.stringify({ model: loungeEmbeddingModel, input: query, dimensions: loungeKnowledgeDimensions, encoding_format: 'float' });
-      const embedded = await hedged(
-        async attemptSignal => readJson<{ data?: Array<{ embedding?: number[] }> }>(await openai('embeddings', embedBody, AbortSignal.any([req.signal, lookupGiveUp.signal, attemptSignal]), loungeKnowledgeEmbedding.timeoutMs), 'openai'),
-        loungeKnowledgeEmbedding.hedgeAfterMs, error => !lookupGiveUp.signal.aborted && !req.signal.aborted && transientUpstream(error), () => { embedHedged = true; });
-      embedMs = Math.round(performance.now() - started);
-      return normalizeLoungeEmbedding(embedded.data?.[0]?.embedding) ?? undefined;
-    })();
-    queryEmbedding.catch(() => {});
     const ticket = await rpc<string | null>('claim_voice_lounge_host', { p_room: roomId, p_reason: body.reason }).catch(error => { lookupGiveUp.abort(); throw error; });
     // A silence tick is skipped all the time by design; a member's message that was skipped (the previous turn's 60-second ticket, a
     // reply too soon after the last) is what the record is for.
@@ -1420,6 +1405,29 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
     }, 5_000);
     // A turn that claims and then leaves no "[Lounge turn end]" line died on the way (2026-11-19: a claim at 10:16:05 left nothing, and the room waited out its 60 seconds).
     console.info('[Lounge claim]', JSON.stringify({ reason: turnNote.reason, afterMs: Math.round(performance.now() - requestStartedAt) }));
+    // The claim increments the turn number. Read the current room and use its host to decide whether to look up knowledge.
+    const roomRead = fetchTimed(`${url}/rest/v1/voice_lounge_rooms?id=eq.${encodeURIComponent(roomId)}&select=*,space:voice_lounge_spaces(name)`, { headers })
+      .then(async response => {
+        if (!response.ok) throw new Error('방의 이야기를 불러오지 못했어요.');
+        return (await readJson<Array<{ topic: string; host_persona: string; memory: string; capacity: number; ai_turns?: number; study_required?: boolean; topic_study?: LoungeTopicStudy; topic_brief?: LoungeTopicBrief | null; guided_session?: boolean; moderator_request_kind?: string | null; moderator_requested_by?: string | null; ai_mood?: unknown; space_id?: string | null; topic_source?: string | null; space?: { name: string } | null; background?: unknown; voice_on?: boolean; companion_chat?: boolean; ai_model?: string | null; story_state?: unknown; scenario?: unknown; member_persona?: unknown }>>(response, 'lounge'))[0];
+      });
+    roomRead.catch(() => {});
+    const lookupQuery = Promise.all([messagesRead, roomRead]).then(([rows, room]) =>
+      rows && room && room.host_persona !== loungeDogyeomId ? loungeKnowledgeQuery([...rows].reverse()
+        .filter(message => message.kind === 'human').map(message => message.text)) : '', () => '');
+    let embedMs: number | undefined, embedHedged = false;
+    const queryEmbedding = (async () => {
+      const query = await lookupQuery;
+      if (!query || !serviceHeaders || (process.env.LOUNGE_KNOWLEDGE === 'off' && process.env.LOUNGE_LONG_MEMORY === 'off')) return undefined;
+      const started = performance.now();
+      const embedBody = JSON.stringify({ model: loungeEmbeddingModel, input: query, dimensions: loungeKnowledgeDimensions, encoding_format: 'float' });
+      const embedded = await hedged(
+        async attemptSignal => readJson<{ data?: Array<{ embedding?: number[] }> }>(await openai('embeddings', embedBody, AbortSignal.any([req.signal, lookupGiveUp.signal, attemptSignal]), loungeKnowledgeEmbedding.timeoutMs), 'openai'),
+        loungeKnowledgeEmbedding.hedgeAfterMs, error => !lookupGiveUp.signal.aborted && !req.signal.aborted && transientUpstream(error), () => { embedHedged = true; });
+      embedMs = Math.round(performance.now() - started);
+      return normalizeLoungeEmbedding(embedded.data?.[0]?.embedding) ?? undefined;
+    })();
+    queryEmbedding.catch(() => {});
     const user = await readJson<{ id: string; email?: string; is_anonymous?: boolean }>(auth, 'lounge');
     turnNote.user_id = user.id;
     // Read in parallel with the room so a relationship adds no round trip; a failure only disables it.
@@ -1450,17 +1458,14 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
       ? fetchTimed(`${url}/rest/v1/voice_lounge_companion_state?user_id=eq.${encodeURIComponent(user.id)}&select=character_id,state,version,room_id`, { headers: serviceHeaders })
         .then(async response => response.ok ? await readJson<Array<{ character_id: string; state: unknown; version?: number; room_id?: string }>>(response, 'lounge') : null).catch(() => null)
       : Promise.resolve(null);
-    const responses = await Promise.all([
-      // Every column, so a database without the chat migration (no voice_on) still answers; such a room keeps its voice.
-      fetchTimed(`${url}/rest/v1/voice_lounge_rooms?id=eq.${encodeURIComponent(roomId)}&select=*,space:voice_lounge_spaces(name)`, { headers }),
+    const [room, messages, membersResponse] = await Promise.all([
+      roomRead, messagesRead,
       fetchTimed(`${url}/rest/v1/voice_lounge_members?room_id=eq.${encodeURIComponent(roomId)}&active=eq.true&select=user_id,nickname,last_seen`, { headers }),
     ]);
-    const messages = await messagesRead;
-    if (responses.some(response => !response.ok) || !messages) throw new Error('방의 이야기를 불러오지 못했어요.');
-    const rooms = await readJson<Array<{ topic: string; host_persona: string; memory: string; capacity: number; ai_turns?: number; study_required?: boolean; topic_study?: LoungeTopicStudy; topic_brief?: LoungeTopicBrief | null; guided_session?: boolean; moderator_request_kind?: string | null; moderator_requested_by?: string | null; ai_mood?: unknown; space_id?: string | null; topic_source?: string | null; space?: { name: string } | null; background?: unknown; voice_on?: boolean; companion_chat?: boolean; ai_model?: string | null; story_state?: unknown; scenario?: unknown; member_persona?: unknown }>>(responses[0], 'lounge');
-    const members = await readJson<Array<{ user_id?: string; nickname: string; last_seen: string }>>(responses[1], 'lounge');
-    const room = rooms[0];
+    if (!membersResponse.ok || !messages) throw new Error('방의 이야기를 불러오지 못했어요.');
+    const members = await readJson<Array<{ user_id?: string; nickname: string; last_seen: string }>>(membersResponse, 'lounge');
     if (!room) throw new Error('대화방을 찾을 수 없어요.');
+    const supportChat = room.host_persona === loungeDogyeomId;
     if (room.study_required && !room.topic_study) throw new LoungeUpstreamError('사회자가 주제 자료를 먼저 준비하고 있어요. 잠시 뒤 다시 시도해 주세요.', 503, 'lounge_study_pending', true, 60);
     // A character taken off the site (loungeWithdrawnHostIds) answers no turn, in an old room either.
     if (isLoungeWithdrawnHost(room.host_persona)) throw new LoungeUpstreamError('지금은 만날 수 없는 캐릭터예요.', 410, 'lounge_host_withdrawn', false);
@@ -1563,9 +1568,9 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
     // A one-to-one chat started from a story (scenario, see loungeScenarios.ts): the story and the member's role go to the model.
     // A narrative the member wrote with this character in the persona the room uses takes the story card's place
     // (2026-11-07), except in a consultation, which is not a story.
-    const roomScenario = solo && !room.space_id ? normalizeLoungeRoomScenario(room.scenario) : undefined;
+    const roomScenario = solo && !room.space_id && !supportChat ? normalizeLoungeRoomScenario(room.scenario) : undefined;
     const personaRows = solo && !room.space_id ? await personasRead : [];
-    const personaStory = solo && !room.space_id && !isLoungeConsultRoom(roomScenario?.id, room.host_persona) ? loungeRoomPersonaStory(room.member_persona, personaRows, room.host_persona) : undefined;
+    const personaStory = solo && !room.space_id && !supportChat && !isLoungeConsultRoom(roomScenario?.id, room.host_persona) ? loungeRoomPersonaStory(room.member_persona, personaRows, room.host_persona) : undefined;
     const memberName = members.find(member => member.user_id === user.id)?.nickname?.replace(/\s+/g, ' ').trim().slice(0, 20);
     // The place the member chose for the scene (the background button of a one-to-one conversation). One chosen to fit
     // the scene (`auto`) follows the story and must not move it.
@@ -1599,10 +1604,10 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
       : undefined;
     // A one-to-one chat (engine v4, see loungeMessenger.ts): the two are together in one place, with a scene kept apart
     // from the summary and an inner voice apart from what is said.
-    const companionChat = body.stream === true && chat && solo && !room.space_id && !session && loungeMessengerChat && process.env.LOUNGE_MESSENGER !== 'off';
+    const companionChat = !supportChat && body.stream === true && chat && solo && !room.space_id && !session && loungeMessengerChat && process.env.LOUNGE_MESSENGER !== 'off';
     const companionCharacter = getLoungeCharacter(host.id);
-    const companionRows = solo && !room.space_id && !session ? await companionRowsRead : null;
-    const companionState = solo && !room.space_id && !session ? normalizeLoungeCompanionState(companionRows?.find(row => row.character_id === host.id)?.state, roomId) : undefined;
+    const companionRows = solo && !room.space_id && !session && !supportChat ? await companionRowsRead : null;
+    const companionState = solo && !room.space_id && !session && !supportChat ? normalizeLoungeCompanionState(companionRows?.find(row => row.character_id === host.id)?.state, roomId) : undefined;
     // The replies that stepped in when the adult model was down (OpenAI's "I went too far") are not read again by the next ones: they were written by the wrong model, not by the room.
     if (companionState?.fallback_replies?.length) {
       for (let index = messages.length - 1; index > 0; index--) {
@@ -1614,7 +1619,7 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
     }
     // Only where it can be kept (the server key and migration 20261203) does the call after the reply write the scene.
     const companionStored = Boolean(companionState) && Array.isArray(companionRows);
-    const durableCompanion = Boolean(room.companion_chat && serviceHeaders);
+    const durableCompanion = Boolean(room.companion_chat && serviceHeaders && !supportChat);
     const readPendingTurns = async (): Promise<LoungePendingTurn[]> => {
       if (!durableCompanion) return [];
       const response = await fetchTimed(`${url}/rest/v1/voice_lounge_turn_updates?room_id=eq.${encodeURIComponent(roomId)}&user_id=eq.${encodeURIComponent(user.id)}&character_id=eq.${encodeURIComponent(host.id)}&status=neq.applied&order=turn.asc&limit=32&select=*`, { headers: serviceHeaders! });
@@ -1842,8 +1847,8 @@ session.stage와 question은 방의 분야에 맞춘 이야기 카드다. 영화
     const story = split && chat && Boolean(scenario);
     // A one-to-one chat is a messenger conversation (see loungeMessenger.ts): a story card only sets its opening, and the
     // story instruction below waits for the story layer to come back. LOUNGE_MESSENGER=off brings the stories back.
-    const messengerRoom = solo && !room.space_id && loungeMessengerChat && process.env.LOUNGE_MESSENGER !== 'off';
-    const messenger = split && chat && messengerRoom;
+    const messengerRoom = !supportChat && solo && !room.space_id && loungeMessengerChat && process.env.LOUNGE_MESSENGER !== 'off';
+    const messenger = split && chat && (messengerRoom || supportChat);
     // A phone call in such a room keeps its speech, its distance and its summary: the call and the chat share both.
     const messengerCall = phoneCall && messengerRoom;
     // The room's record kept as lists (2026-11-25, see loungeMemoryLedgerFromSummary): a durable one-to-one chat with a story
@@ -2171,7 +2176,10 @@ ${photoRule}`;
     // In a chat the character may send a photo with the reply: the call after it writes the scene the reply shows being
     // sent. Photos are kept per member, so a guest's character does not offer them; a member's character sends photos
     // only when its portrait was made by the AI (an uploaded portrait is never used to make photos).
-    const chatPhotos = split && chat && !user.is_anonymous && !practiceRoom && (!custom || custom.portrait_source === 'ai');
+    const chatPhotos = split && chat && !user.is_anonymous && !practiceRoom && !supportChat && (!custom || custom.portrait_source === 'ai');
+    const dogyeomRecent = supportChat ? context.recent
+      .filter(message => message.kind === 'human' || message.kind === 'host')
+      .map(({ kind, text }) => ({ kind, text })) : [];
     const modelRequest = {
       // Without the split, the reply, a memory of up to 600 characters and (for relationship characters) the classified
       // events share this budget. A worst case measured about 680 tokens, so leave generous headroom.
@@ -2181,7 +2189,16 @@ ${photoRule}`;
       // Requests with the same key go to the same cache, so a character's long instructions are found there more often:
       // on 2026-10-21 one turn in the middle of a conversation missed the cache and read about 10,000 tokens anew.
       prompt_cache_key: `lounge-${host.id}`,
-      instructions: [
+      instructions: supportChat ? [
+        loungeDogyeomInstructions,
+        `recent에서 human은 사용자, host는 한도겸의 실제 대사예요. reason이 opening이고 recent가 비었을 때는 이 인사의 분위기를 따라 먼저 말을 건네요. “${loungeDogyeomGreeting}” 대화가 있으면 마지막 사용자 발언에서 이어가요.`,
+        'member_persona는 사용자가 이 대화에서 고른 설정이에요. call_name이 있으면 호칭에 쓰고, 나머지는 관련 있을 때 참고해요. 개인 설정과 scene_background는 실제 일어난 일이나 심리적 증거로 취급하지 않아요.',
+        chat ? 'text는 사용자에게 건네는 대사예요.' : 'text는 음성으로 들리는 대사예요. 쉽게 들리는 짧은 문장을 쓰고, 위급한 상황에서는 필요한 안전 안내를 생략하지 않아요.',
+        messenger && innerVoiceMode === 'on'
+          ? 'inner_voice에는 한도겸 자신의 관찰 태도나 감정을 짧게 드러낼 수 있어요. 사용자를 숨은 진단이나 단정으로 묘사하지 않아요. 민감한 고백이나 위험 상황에는 빈 문자열로 둬요.'
+          : 'inner_voice 필드가 있으면 빈 문자열로 둬요.',
+        'character_life는 한도겸 자신의 현재 태도만 쓸 수 있어요. 형식에 memory 필드가 있으면 빈 문자열로 두세요.',
+      ].join('\n') : [
         // Stable cache prefix: identical every turn for the same character, inner-voice setting, room mode and adult flag.
         `${persona ? `${persona}\n${solo ? loungeOneToOneCharacterRules : loungeCharacterRules}\n` : '한국어 소규모 음성 대화방에서 이야기하는 캐릭터다. '}실제 유명인 본인인 척하거나 실제 목소리를 흉내 내지 않는다. ${solo ? '사람의 가치나 인격은 평가하지 않는다.' : relationship ? '사람의 가치나 인격은 평가하지 않는다. 주장·논리·전략·행동은 캐릭터의 방식대로 평가하고 반박할 수 있다.' : '참가자를 평가하지 않는다.'}`,
         // A practice room grades and sets conditions by design: the companion's "no conditions, no scores" rule is not its.
@@ -2204,7 +2221,10 @@ ${photoRule}`;
       ].filter(Boolean).join('\n'),
       // Without the split, relationship characters classify the user's latest behaviour in this same call.
       // Finish a companion's context with what was actually said, rather than an older intention or a retrieved card.
-      input: JSON.stringify({ ...(split && chat ? { photos: chatPhotos } : {}), ...(messenger && memberName ? { member_name: memberName } : {}), ...context, ...(lessonPrompt ? { lesson: lessonPrompt } : {}), ...(trainingTurn ? { training: trainingTurn.prompt } : {}), ...(classTurn ? { class: classTurn.prompt } : {}), ...(replyTo ? { reply_to: replyTo } : {}), ...(analysis ? { reading: loungeReading(analysis) } : {}), ...(turnConditions ? { turn: turnConditions } : adultCallText ? { turn: { intimacy: { explicit: adultCallText } } } : {}), ...(direction && !consulting ? { direction } : {}), ...(consult ? { consult: consult.turn } : {}), ...(knowledgeText ? { character_knowledge: knowledgeText } : {}), ...(messenger ? { ...(voiceExamples.length ? { voice_examples: voiceExamples } : {}), latest: context.recent.at(-1) } : {}) }), text: { format: { type: 'json_schema', name: 'lounge_host', strict: true, schema: messenger
+      input: JSON.stringify(supportChat
+        ? { reason: body.reason, ...(memberPersona ? { member_persona: memberPersona } : {}), ...(sceneBackground ? { scene_background: sceneBackground } : {}),
+          previous_reply_asked_question: /[?？]/.test(dogyeomRecent.findLast(message => message.kind === 'host')?.text ?? ''), recent: dogyeomRecent }
+        : { ...(split && chat ? { photos: chatPhotos } : {}), ...(messenger && memberName ? { member_name: memberName } : {}), ...context, ...(lessonPrompt ? { lesson: lessonPrompt } : {}), ...(trainingTurn ? { training: trainingTurn.prompt } : {}), ...(classTurn ? { class: classTurn.prompt } : {}), ...(replyTo ? { reply_to: replyTo } : {}), ...(analysis ? { reading: loungeReading(analysis) } : {}), ...(turnConditions ? { turn: turnConditions } : adultCallText ? { turn: { intimacy: { explicit: adultCallText } } } : {}), ...(direction && !consulting ? { direction } : {}), ...(consult ? { consult: consult.turn } : {}), ...(knowledgeText ? { character_knowledge: knowledgeText } : {}), ...(messenger ? { ...(voiceExamples.length ? { voice_examples: voiceExamples } : {}), latest: context.recent.at(-1) } : {}) }), text: { format: { type: 'json_schema', name: 'lounge_host', strict: true, schema: messenger
         ? practiceRoom ? loungePracticeReplySchema : loungeCompanionReplySchema
         : split ? { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false }
         : relationship
@@ -2388,6 +2408,7 @@ photo_asked: 사용자의 가장 최근 발언이 캐릭터의 사진이나 지�
     // leaving right after a reply should not lose what the reply changed.
     let afterStage = 'idle';
     const afterReply = async (reply: string, saved: Promise<boolean>): Promise<{ answer?: AfterReply; relationship?: { relationship: RelationshipView; change: RelationshipChange }; story?: LoungeStoryState }> => {
+      if (supportChat) return {};
       const started = performance.now();
       let answer: AfterReply | undefined;
       const request = afterReplyRequest(reply);
@@ -3213,7 +3234,7 @@ photo_asked: 사용자의 가장 최근 발언이 캐릭터의 사진이나 지�
     const answer = parseHostAnswer(modelOutputText(result), result);
     const text = callReplyCut ? loungeCallReplyCut(answer.text.trim().slice(0, replyLimit)) : answer.text.trim().slice(0, replyLimit);
     const saveStarted = performance.now();
-    const saved = await rpc<boolean>('finish_voice_lounge_host', { p_room: roomId, p_ticket: ticket, p_text: text, p_memory: answer.memory });
+    const saved = await rpc<boolean>('finish_voice_lounge_host', { p_room: roomId, p_ticket: ticket, p_text: text, p_memory: supportChat ? '' : answer.memory });
     if (!saved) return json({ skipped: true });
     const relationshipSaved = durableCompanion ? persistTurn(answer as AfterReply) : saveRelationship(answer);
     if (body.stream === true) {

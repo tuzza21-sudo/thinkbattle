@@ -1,3 +1,4 @@
+import { loungeDogyeomCharacter } from './loungeDogyeom.js';
 import { loungeDiplomatCharacter } from './loungeDiplomat.js';
 import type { LoungeHostId, LoungeThemeId } from './lounge';
 import { formatLoungeNarration, isLoungeWithdrawnHost } from './lounge.js';
@@ -181,6 +182,7 @@ export const loungeExampleTurn = (shot: LoungeFewShot, innerVoice: 'on' | 'off')
 export type LoungeSceneEvent = { id: string; minStage: number; content: string; purpose: string; sceneTypes?: readonly string[]; repeatable?: boolean; cooldown?: number; requiresMemory?: string };
 
 export const loungeCharacters: readonly LoungeCharacter[] = [
+  loungeDogyeomCharacter,
   {
     id: 'jaeseok', name: '임시우', age: '44세', role: '방송 구성작가 출신의 스릴러·추리 독립영화 감독 · 7년 전 헤어진 당신의 옛 연인', place: 'hotel',
     job: '영화감독',
