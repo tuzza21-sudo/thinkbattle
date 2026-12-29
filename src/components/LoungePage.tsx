@@ -59,7 +59,7 @@ import { incomingCallEnded, incomingLoungeRing, readCallReceivedAt } from '../li
 import { startCallKeepAlive, stopCallKeepAlive } from '../lib/appCall';
 import { useScreenWakeLock } from '../lib/useScreenWakeLock';
 import { answerLoungeCall, disconnectLoungeCall, endLoungeCall, getLoungeCalls, requestLoungeCallGreeting } from '../lib/loungeApi';
-import { loungeCallCasualGreetings, loungeCallGreetings, loungeCallGreetingUrl } from '../lib/loungeScheduledCall';
+import { loungeCallCasualGreetings, loungeCallGreetings, loungeCallGreetingUrl, loungeStartsScheduledLesson } from '../lib/loungeScheduledCall';
 import { LoungeAfterTalk, LoungeFriendsPage, LoungeProfileCard } from './LoungeSocial';
 import { useLoungeSocialStatus } from '../lib/useLoungeSocialStatus';
 import { LoungeCharacterPage } from './LoungeCharacterPage';
@@ -765,6 +765,7 @@ function LoungeRoomPage({ roomId, incomingRing, callReceivedAt, user, onGuestReq
   const [callReceived] = useState(() => callReceivedAt ?? Date.now());
   const [incomingAccepted, setIncomingAccepted] = useState(false);
   const [incomingFailure, setIncomingFailure] = useState('');
+  const scheduledLesson = Boolean(incomingRing && loungeStartsScheduledLesson(room?.host_persona));
   const [greetingPending, setGreetingPending] = useState(Boolean(incomingRing));
   const [greetingSpeaking, setGreetingSpeaking] = useState(false);
   const incomingMessageStart = useRef(0);
@@ -1524,13 +1525,13 @@ function LoungeRoomPage({ roomId, incomingRing, callReceivedAt, user, onGuestReq
     return () => clearTimeout(timer);
   }, [user, room, ended, connectAudio, incomingFailure]);
   useEffect(() => {
-    if (!audio.connected || ended || greetingPending || incomingFailure || autoMicAttempted.current) return;
+    if (!audio.connected || ended || greetingPending || (scheduledLesson && ringing) || incomingFailure || autoMicAttempted.current) return;
     const timer = setTimeout(() => {
       autoMicAttempted.current = true;
       void prepareMicrophone().finally(() => { if (mounted.current) setMicPrepared(true); });
     }, 0);
     return () => clearTimeout(timer);
-  }, [audio.connected, prepareMicrophone, ended, greetingPending, incomingFailure]);
+  }, [audio.connected, prepareMicrophone, ended, greetingPending, scheduledLesson, ringing, incomingFailure]);
   useEffect(() => {
     // A chat starts at once; a voice talk once the sound and the microphone are ready.
     if (!room || room.capacity !== 1 || room.status !== 'lobby' || !isHost || (!chat && (!audio.connected || !audio.audioReady || !micPrepared)) || autoStartAttempted.current || ended) return;
@@ -1547,6 +1548,7 @@ function LoungeRoomPage({ roomId, incomingRing, callReceivedAt, user, onGuestReq
     // reply stays in the conversation).
     const drop = () => { if (chained) void chained.cancel().catch(() => {}); };
     const state = current.current;
+    if (incomingRing && endingIncoming.current) { drop(); return; }
     if (state.room && state.restrictedIds.includes(state.room.host_id)) { drop(); return; }
     const speech = state.audio.getSpeechActivity();
     const chatTurn = isLoungeChatRoom(state.room);
@@ -1631,7 +1633,7 @@ function LoungeRoomPage({ roomId, incomingRing, callReceivedAt, user, onGuestReq
           spoke = true; stopRingback();
           if (callStart) {
             callPlaced.current = false;
-            if (incomingRing) incomingFirstAudio(false);
+            if (incomingRing) { setRinging(false); incomingFirstAudio(false); }
           }
           if (mounted.current) setPending(false);
           console.info(`[Lounge latency] ${JSON.stringify({ ...timings, firstAudioMs: Math.round(performance.now() - started) })}`);
@@ -1687,7 +1689,13 @@ function LoungeRoomPage({ roomId, incomingRing, callReceivedAt, user, onGuestReq
       }
       // People kept talking, so the AI stayed quiet; only an explicit request needs to hear about it.
       const yielded = err instanceof LoungeApiError && err.code === 'lounge_audio_deferred' && reason !== 'requested';
-      if (mounted.current && !yielded) setError(errorText(err));
+      if (mounted.current && !yielded) {
+        if (incomingRing && callStart && loungeStartsScheduledLesson(state.room.host_persona)) {
+          setIncomingFailure(errorText(err));
+          incomingCallEnded();
+          void disconnectLoungeCall(incomingRing, roomId, answerAttempt).catch(() => {});
+        } else setError(errorText(err));
+      }
     }
     finally { release(); }
   }, [roomId, refreshAfterMessage, answerAttempt, incomingFirstAudio, incomingRing, stopRingback]);
@@ -1715,7 +1723,7 @@ function LoungeRoomPage({ roomId, incomingRing, callReceivedAt, user, onGuestReq
     },
   } : undefined, [ownChat, viewRoom?.companion_chat, roomId, reloadAfterRewind, hostTurn]);
   useEffect(() => {
-    const interval = setInterval(() => {
+    const poll = () => {
       // The prologue is still on screen: the story has not started yet.
       if (storyIntroOpen.current || greetingPending || incomingFailure) return;
       const state = current.current;
@@ -1726,7 +1734,10 @@ function LoungeRoomPage({ roomId, incomingRing, callReceivedAt, user, onGuestReq
         if (reason === 'opening' || reason === 'followup') void hostTurn(reason);
         return;
       }
-      if (!state.isHost || !state.room || !state.audio.connected || !state.audio.audioReady || !micPrepared || speech.recording || speech.transcribing || state.audio.aiSpeaking || state.audio.speakers.length) return;
+      if (!state.isHost || !state.room || !state.audio.connected || !state.audio.audioReady || speech.recording || speech.transcribing || state.audio.aiSpeaking || state.audio.speakers.length) return;
+      // The scheduled lesson speaks as soon as playback is ready. Its first exercise needs no microphone input.
+      if (scheduledLesson && callPlaced.current) { void hostTurn('opening', undefined, true); return; }
+      if (!micPrepared) return;
       if (state.room.guided_session) {
         if (!state.session || !['ready','free'].includes(state.session.state)) return;
         // Scheduled speech is limited to the greeting, the first topic and the closing.
@@ -1750,9 +1761,11 @@ function LoungeRoomPage({ roomId, incomingRing, callReceivedAt, user, onGuestReq
       const reason = nextLoungeHostReason(state.room, conversation, Date.now(), Math.max(lastActivity.current, speech.lastVoiceAt), lastAttempt.current, lastHostEnded.current, inputReadyAt.current, memberSpeaksFirst.current);
       // A one-to-one voice room that opens by itself (no chat before it) is answered as a phone call too.
       if (reason) void hostTurn(reason, undefined, reason === 'opening' && state.room.capacity === 1 && !state.room.space_id);
-    }, viewRoom?.capacity === 1 ? loungeSoloTiming.pollMs : room?.guided_session ? 500 : 3000);
+    };
+    if (scheduledLesson && callPlaced.current) poll();
+    const interval = setInterval(poll, viewRoom?.capacity === 1 ? loungeSoloTiming.pollMs : room?.guided_session ? 500 : 3000);
     return () => clearInterval(interval);
-  }, [hostTurn, viewRoom?.capacity, room?.guided_session, micPrepared, greetingPending, incomingFailure, incomingRing]);
+  }, [hostTurn, viewRoom?.capacity, room?.guided_session, micPrepared, greetingPending, incomingFailure, incomingRing, scheduledLesson, audio.connected, audio.audioReady]);
   const latestHostMessage = messages.filter(message => message.kind === 'host').at(-1)?.id;
   // In a group the AI rarely speaks; the panel also refreshes after your own words (reviewed and scored in the background).
   const ownMessages = messages.filter(message => message.user_id === user?.id).length;
@@ -1805,10 +1818,13 @@ function LoungeRoomPage({ roomId, incomingRing, callReceivedAt, user, onGuestReq
     try { setError(''); await controlLounge(roomId, kind); if (kind === 'leave') { audio.disconnect(); navigate('/', user && !user.isAnonymous && room && room.capacity > 1 ? { state: { afterTalk: roomId } } : undefined); } else { const state = await loadLounge(roomId); setRoom(state.room); } }
     catch (err) { setError(errorText(err)); }
   };
-  // After accept, tutor lessons leave this shell (voice stays on; RoomView shows chat+lesson cards).
-  if (incomingRing && (!incomingAccepted || !room || !user || (chat && !isLoungeTutor(room.host_persona)) || ended || incomingFailure)) {
+  // After picking up, open the actual room. Do not mount a second call screen while the room loads.
+  if (incomingRing && (!incomingAccepted || !room || !user || (chat && (scheduledLesson || !isLoungeTutor(room.host_persona))) || ended || incomingFailure)) {
     const failure = incomingFailure || (!user || user.isAnonymous ? '로그인한 계정에서 전화를 받을 수 있어요.' : (chat && incomingAccepted) || ended ? '통화가 종료됐어요.' : error);
-    return <main className="lounge-room-main lounge-one-to-one lounge-call"><LoungeCall name="예약 전화" place="" remaining="" lobby connected={false} connecting={!failure} needsConnection error={failure} onHangUp={leaveIncomingCall} /></main>;
+    return <main className="lounge-join-gate">
+      {failure ? <p className="lounge-error" role="alert">{failure}</p> : <p role="status"><LoaderCircle size={16} className="lounge-spin" aria-hidden="true" /> 연결 중…</p>}
+      <button className="lounge-preview-button" type="button" onClick={leaveIncomingCall}>{failure ? '대화방으로 돌아가기' : '취소'}</button>
+    </main>;
   }
   if (!user) return <main className="lounge-join-gate"><span>☕</span><h1>친구들과 가볍게 이야기해요.</h1><p>이름을 준비하고 대화방에 들어갈게요.</p><button className="lounge-primary" type="button" onClick={() => { void onGuestRequest().catch(err => setError(errorText(err))); }}>게스트로 참여하기 <ArrowRight size={17} /></button><button className="lounge-preview-button" type="button" onClick={onLoginRequest}>로그인해서 참여하기</button>{error && <p className="lounge-error" role="alert">{error}</p>}</main>;
   if (!room) return <main className="lounge-join-gate"><Coffee size={42} /><h1>{error ? '대화방을 확인해 주세요' : '친구들의 자리를 준비해요…'}</h1>{error && <><p className="lounge-error" role="alert">{error}</p><button type="button" className="lounge-preview-button" onClick={() => { setError(''); setRetry(value => value + 1); }}><RefreshCw size={16} /> 다시 확인하기</button><Link to="/">라운지로 돌아가기</Link></>}</main>;

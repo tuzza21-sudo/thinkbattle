@@ -90,6 +90,7 @@ test('each scheduled greeting ships with the clip the app preloads', () => {
   // A 반말 opening is only ever the second opening of a character that has one.
   for (const id of Object.keys(calls.loungeCallCasualGreetings)) assert.ok(Object.hasOwn(calls.loungeCallGreetings, id), id);
   assert.deepEqual(calls.loungeCallGreeting('trickster', true), { text: calls.loungeCallGreetings.trickster, casual: false });
+  assert.equal(calls.loungeCallGreeting('teachertutor', false), undefined, 'Yujin opens with the live lesson');
 });
 
 test('a prepared greeting checks the call allowance and records the matching text without calling a model', async () => {
@@ -234,6 +235,8 @@ test('an accepted English lesson keeps the call display and starts the same hold
   assert.match(page, /useScreenWakeLock\(lessonCallHold\);/);
   assert.match(page, /if \(!lessonCallHold\) return;\s*void startCallKeepAlive\(\);\s*return \(\) => \{ void stopCallKeepAlive\(\); incomingCallEnded\(\); \};/);
   assert.match(page, /!props\.lessonTutor\) \{/);
+  assert.doesNotMatch(page, /<LoungeCall name="예약 전화"/);
+  assert.match(page, /if \(scheduledLesson && callPlaced\.current\) \{ void hostTurn\('opening', undefined, true\); return; \}\s*if \(!micPrepared\) return;/);
   assert.match(call, /void startCallKeepAlive\(\);/);
   assert.match(call, /useScreenWakeLock\(!props\.preview\);/);
   assert.match(call, /return \(\) => \{ void stopCallKeepAlive\(\); incomingCallEnded\(\); \};/);

@@ -139,6 +139,24 @@ test('a sentence put the native way is said again until it comes out, three time
   assert.equal(lesson.loungeLessonSaidIt('I am agree', 'I agree', 'I am agree'), false, 'a word taken out stays out');
 });
 
+test('a scheduled lesson starts its first exercise and resumes the same unfinished work on a second call', () => {
+  const items = [item('a'), item('b')];
+  const open = state => lesson.advanceLoungeLesson({ state, items, plan: ['a', 'b'], now, said: '', opening: true, startExercise: true });
+  const started = open(undefined);
+  assert.equal(started.step, 'ask');
+  assert.equal(started.state.current.id, 'a');
+  assert.deepEqual(started.state.queue, ['b']);
+  assert.equal(started.state.turns, 0);
+  assert.deepEqual(open(started.state), started);
+
+  const polish = { say: 'I can take care of it tomorrow.', from: 'I can care it tomorrow.', tries: 1 };
+  const resumed = open({ ...started.state, polish });
+  assert.equal(resumed.step, 'polish');
+  assert.deepEqual(resumed.polish, polish);
+  assert.equal(resumed.state.current.id, 'a');
+  assert.equal(resumed.state.turns, 0);
+});
+
 test('a lesson turn: asked, the expression said unprompted moves on; a miss gets the meaning, then the first word, then the answer', () => {
   const items = [item('a'), item('b'), item('c')];
   let turn = lesson.advanceLoungeLesson({ items, plan: ['a', 'b', 'c'], now, said: '', opening: true });

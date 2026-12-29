@@ -1,4 +1,4 @@
-import { loungeAnsweredCallWindowMs, loungeCallCasualGreetings, loungeCallGreeting, loungeCallId, loungeScheduledCallRule } from '../src/lib/loungeScheduledCall';
+import { loungeAnsweredCallWindowMs, loungeCallCasualGreetings, loungeCallGreeting, loungeCallId, loungeScheduledCallRule, loungeStartsScheduledLesson } from '../src/lib/loungeScheduledCall';
 import { drainLoungeTurns, type LoungePendingTurn, type LoungeTurnPayload, type LoungeTurnStore } from '../src/lib/loungeTurnPersistence';
 import { loungeMemberPersonaRule, loungePersonaStoryRule, loungePersonaStoryScenario, loungePersonaStoryScenarioId, loungeRoomPersona, loungeRoomPersonaStory, type LoungeMemberPersonaRow } from '../src/lib/loungePersonas';
 import { getLoungeCharacter, loungeAdultDepth, loungeAdultSceneSpeech, loungeAdultVoiceNote, loungeCharacterRules, loungeDefaultAdultMode, loungeBiblePrompt, loungeCompanionPersonaPrompt, loungeCompanionVoiceExamples, loungeOneToOneCharacterRules, loungePersonaPrompt } from '../src/lib/loungeCharacters';
@@ -1742,6 +1742,7 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
     // A travel companion is always beside the member on the trip (2026-12-02, by the owner): her call is the same scene by voice, never a call between two far places.
     // A scheduled call: the character rang, so the two are apart whatever the chat's scene was.
     const youCalled = phoneCall && !travelRoom && await calledRead;
+    const scheduledLessonOpening = lessonRoom && loungeStartsScheduledLesson(room.host_persona) && youCalled && body.callStart === true && body.reason === 'opening';
     const callTogether = phoneCall && (travelRoom || loungeCallTogether(recent.map(message => ({ at: Date.parse(message.created_at ?? '') })), String(room.memory ?? ''), body.callStart === true && body.reason === 'opening', Date.now(), companionState?.scene?.location)) && !youCalled;
     // What the provider can cache comes first (see the order below), and a one-to-one chat keeps its last 16 messages:
     // with the summary and the long-term memories that is enough, and each message after the cached part is written
@@ -1758,7 +1759,7 @@ export default async function handler(req: Request, context?: { waitUntil?: Loun
     const turnMessages = loungeTurnMessages(contextRecent.map(message => ({ kind: message.kind, text: message.kind === 'host' ? splitLoungeInnerVoice(message.text).reply : message.text })));
     // On a call, what the member just said, named apart: the character kept answering the question before it, one turn
     // late (2026-11-02), as the call rules sent it back to the recent talk first.
-    const replyTo = phoneCall && recent.at(-1)?.kind === 'human' ? turnMessages.latest : undefined;
+    const replyTo = phoneCall && !scheduledLessonOpening && recent.at(-1)?.kind === 'human' ? turnMessages.latest : undefined;
     const context = { ...(pendingContext.length ? { pending_turns: pendingContext } : {}), mode, ...(solo ? { reply_medium: chat ? 'chat' : 'voice', reply_char_limit: replyLimit } : {}), ...(phoneCall && !callTogether ? { phone_call: { just_connected: body.callStart === true && body.reason === 'opening', ...(youCalled ? { you_called: true } : {}) } } : {}), ...(callTogether ? { voice_together: { just_switched: body.callStart === true && body.reason === 'opening' } } : {}), participant_count: participantCount, topic: room.space_id && !room.topic_source ? null : room.topic, topic_brief: topicBrief, study: room.topic_study ?? null,
       ...(room.space ? { space: { name: room.space.name } } : {}), ...(modelScenario ? { scenario: modelScenario } : {}), ...(storyEpisode ? { story_episode: storyEpisode } : {}),
       ...(memberPersona ? { member_persona: memberPersona } : {}), ...(sceneBackground ? { scene_background: sceneBackground } : {}),
@@ -1933,9 +1934,9 @@ ${photoRule}`;
       const skim = prior?.day === today ? prior.skim ?? [] : [];
       if (!prior || prior.day !== today || prior.order !== loungeLessonPlanOrder) await fill(planLoungeLesson(items, now, undefined, undefined, { mode, skim }), plan);
       // 계속 학습 (the free-talk card's button): another round of three, planned the same way.
-      const moreAsked = lastHuman.trim() === loungeLessonMoreText;
+      const opening = scheduledLessonOpening || (body.reason === 'opening' && !lastHuman);
+      const moreAsked = !opening && lastHuman.trim() === loungeLessonMoreText;
       if (moreAsked && prior?.day === today && prior.order === loungeLessonPlanOrder) await fill(planLoungeLessonMore(items, prior, now), more);
-      const opening = body.reason === 'opening' && !lastHuman;
       const current = prior?.day === today ? prior.current : undefined;
       const target = current && !current.retell && !prior?.polish ? items.find(item => item.id === current.id) : undefined;
       const saidTrim = lastHuman.trim();
@@ -1967,11 +1968,14 @@ ${photoRule}`;
         try { items.push(...(await makeLessonExpressions(user.id, lastHuman, level, items, !chat)).rows); }
         catch (error) { console.warn('[Lounge lesson] situation not made', error instanceof LoungeUpstreamError ? error.code : error instanceof Error ? error.name : 'error'); }
       }
-      const turn = advanceLoungeLesson({ state: prior, items, plan, now, said: lastHuman, grade, opening, more, mode, skim });
+      const turn = advanceLoungeLesson({ state: prior, items, plan, now, said: opening ? '' : lastHuman, grade, opening, more, mode, skim, startExercise: scheduledLessonOpening });
       const keep = loungeLessonKeep(turn.state, grade, items);
       if (keep) turn.state.kept++;
       const write = (path: string, init: RequestInit) => fetchTimed(`${url}/rest/v1/${path}`, { ...init, headers: { ...serviceHeaders, Prefer: 'return=minimal', ...(init.headers as Record<string, string> | undefined) } })
-        .then(response => { if (!response.ok) console.warn('[Lounge lesson] not saved', path.split('?')[0], response.status); }).catch(() => console.warn('[Lounge lesson] not saved', path.split('?')[0]));
+        .then(response => {
+          if (!response.ok) console.warn('[Lounge lesson] not saved', path.split('?')[0], response.status);
+          return response.ok;
+        }).catch(() => { console.warn('[Lounge lesson] not saved', path.split('?')[0]); return false; });
       // The correction kept is the one the tutor may say now (the member's feedback card shows it under their words).
       const visible = loungeLessonFeedback(turn, grade);
       // 차유진's rooms keep the friend's line too (column casual, migration 20270129000000); other rooms send no such key.
@@ -1986,7 +1990,7 @@ ${photoRule}`;
       const saveAttempts = () => postAttempts(attempts)
         .then(response => response.ok || !casualRoom ? response : postAttempts(attempts.map(row => Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'casual')))))
         .then(response => { if (!response.ok) console.warn('[Lounge lesson] not saved', 'lounge_english_attempts', response.status); }).catch(() => console.warn('[Lounge lesson] not saved', 'lounge_english_attempts'));
-      await Promise.all([
+      const [stateSaved] = await Promise.all([
         write(`voice_lounge_rooms?id=eq.${encodeURIComponent(roomId)}`, { method: 'PATCH', body: JSON.stringify({ story_state: turn.state }) }),
         ...turn.verdicts.map(({ item, verdict }) => write(`lounge_english_items?id=eq.${encodeURIComponent(item.id)}&user_id=eq.${encodeURIComponent(user.id)}`, { method: 'PATCH',
           body: JSON.stringify({ ...applyLoungeLessonVerdict(item, verdict, now), last_said: lastHuman.slice(0, 300), updated_at: now.toISOString(),
@@ -1997,8 +2001,10 @@ ${photoRule}`;
         ...(keep ? [write('lounge_english_items?on_conflict=user_id,expression_key', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
           body: JSON.stringify({ user_id: user.id, expression: keep.expression, meaning: keep.meaning, level: loungeLessonLevel(level).target, source: 'upgrade' }) })] : []),
       ]);
+      if (scheduledLessonOpening && !stateSaved) return undefined;
       console.info('[Lounge lesson]', JSON.stringify({ host: host.id, step: turn.step, phase: turn.state.phase, graded: grade ? { target: grade.target, intent: grade.intent, free: grade.free_used.length, errors: grade.errors.length } : null, gradeMs: grade ? Math.round(performance.now() - graded) : 0, verdicts: turn.verdicts.map(entry => entry.verdict), kept: Boolean(keep), done: turn.state.done.length, queue: turn.state.queue.length }));
-      return { prompt: loungeLessonForPrompt(turn, level, grade, host.id, profile), state: turn.state };
+      const prompt = loungeLessonForPrompt(turn, level, grade, host.id, profile);
+      return { prompt: scheduledLessonOpening ? { ...prompt, scheduled_opening: true } : prompt, state: turn.state };
     })().catch(error => { console.warn('[Lounge lesson] turn failed', error instanceof Error ? error.message.slice(0, 80) : 'error'); return undefined; }) : undefined;
     // 실전 훈련: the member's words are judged (in a negotiation the number and the moves, in an interview the answer's
     // scores and gaps) while the rest loads; code takes the counterpart's or the interviewer's next move and the reply says it.
@@ -2153,6 +2159,7 @@ ${photoRule}`;
     // The model the member chose for a one-to-one room (the fast GPT unless they picked another). A slow model (GPT with
     // reasoning, Gemini Pro) answers chats only; a voice reply uses its faster fallback instead of a long silence.
     const lessonTurn = lessonWork ? await lessonWork : undefined;
+    if (scheduledLessonOpening && !lessonTurn) throw new LoungeUpstreamError('수업을 준비하지 못했어요. 잠시 뒤 다시 시도해 주세요.', 502, 'lounge_lesson_not_ready', true, 3);
     const lessonPrompt = lessonTurn?.prompt;
     const trainingTurn = trainingWork ? await trainingWork : undefined;
     const classTurn = classWork ? await classWork : undefined;

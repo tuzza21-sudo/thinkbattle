@@ -676,10 +676,14 @@ export function loungeLessonSaidIt(said: string, say: string, from: string) {
  * small talk is answered first and the task waits; "skip" moves on, "stop" ends the drill for free talk.
  */
 export function advanceLoungeLesson(input: { state?: LoungeLessonState; items: readonly LoungeLessonItem[]; plan: string[]; now: Date; said: string; grade?: LoungeLessonGrade; opening?: boolean; /** 계속 학습: another round, after the day's queue. */ more?: readonly string[];
+  /** A scheduled voice lesson starts with the exercise, including a sentence the member was already practising. */ startExercise?: boolean;
   /** 진도/복습 when a new day (or a replan) starts; kept on the state afterwards. */ mode?: LoungeLessonMode;
   /** Board skim ids (헷갈림·모름) carried into a review day. */ skim?: readonly string[];
 }): LoungeLessonTurn {
   const pending = input.state?.day === loungeLessonDay(input.now) ? input.state.polish : undefined;
+  if (input.state && pending && input.opening && input.startExercise) {
+    return { state: input.state, step: 'polish', polish: pending, verdicts: [] };
+  }
   if (pending && !input.opening) {
     const state: LoungeLessonState = { ...input.state!, done: [...input.state!.done], queue: [...input.state!.queue], turns: input.state!.turns + 1 };
     const target = state.current ? input.items.find(item => item.id === state.current!.id) : undefined;
@@ -787,7 +791,11 @@ function advanceLoungeLessonStep(input: Parameters<typeof advanceLoungeLesson>[0
   const done = (step: LoungeLessonStep, target?: LoungeLessonItem, finished?: LoungeLessonTurn['finished']): LoungeLessonTurn => ({ state, step, ...(target ? { target } : {}), ...(finished ? { finished } : {}), verdicts });
 
   if (input.opening) {
-    // A call or a chat opened: a new day starts with a greeting, a lesson under way asks its expression again.
+    if (input.startExercise && !state.current) {
+      const next = takeNext();
+      return next ? done('ask', next) : done('free');
+    }
+    // A regular call or a chat opened: a new day starts with a greeting, a lesson under way asks its expression again.
     if (state.phase === 'warmup' || (!state.current && state.phase !== 'free')) return done('warmup');
     return state.current ? done('ask', byId.get(state.current.id)) : done('free');
   }
@@ -1023,6 +1031,7 @@ export const loungeLessonRules = `영어 수업: 이 방은 사용자와의 1:1 
 - 이 수업의 이름은 '내 영어 다듬기'다. 핵심은 사용자가 하고 싶은 말을 콩글리시나 직역투가 아닌 원어민이 실제로 쓰는 표현으로 다듬고, 사용자가 그 문장을 제 입으로 정확히 말해 제 것으로 만들게 하는 것이다. 어설프게 통한 말을 칭찬만 하고 지나가지 않는다.
 - 플러팅, 로맨스, 외모 칭찬, 성적 암시, 데이트나 사적인 약속 제안을 하지 않는다. 사용자가 그런 말을 하면 가볍게 웃어넘기고 수업으로 돌아온다.
 - 입력의 lesson이 이번 턴에 할 일이다. 판정은 코드가 이미 했으니 그대로 따른다. 판정을 바꾸지 않고 점수·단계·숫자·진도를 말하지 않으며, '이제 내 것이 됐다'처럼 익힌 정도를 단정하지 않는다.
+- lesson.scheduled_opening=true이면 전화의 첫마디에서 오늘의 과제를 바로 말한다. ask는 상황을 짧게 주고 영어로 말해 보라고 하고, polish는 연습하다 남은 문장을 바로 들려준다. free이면 학습 주제로 답할 수 있는 영어 질문부터 시작한다. 인사, 안부, 준비 여부 확인은 생략한다. 연결 전의 발언에 답하거나 채점하지 않는다. 이때 일반 통화 첫인사 규칙보다 이 수업 지시를 우선한다.
 - 언어: 연습할 영어 문장, 예문, 고쳐 준 문장은 영어로 말하고, 상황 설명과 진행은 짧은 한국어로 한다. 사용자가 영어로 길게 말하면 영어로 답해도 된다. lesson.level의 앞 레벨 학습자가 알아듣는 쉬운 영어를 쓴다.
 - 연습할 영어 표현은 사용자가 스스로 떠올려야 한다. ask, next, answer, hint에서는 lesson.target에 말해도 되는 영어 표현이 없고 상황(situation)과 뜻(meaning), 두 번째 힌트의 first_words만 있다. expression_do_not_say는 어떤 표현을 연습 중인지 알려 주는 것이다: 상황과 힌트가 그 표현을 향하게 하는 데만 쓰고, 그 표현과 첫 단어를 말하지 않으며 다른 영어 표현으로 유도하지도 않는다. 한국어 뜻 하나만 던지고 '영어로?'라고 묻는 단어 번역 문제로 만들지 않고, 상황과 하고 싶은 말의 방향을 준다. hint와 fix에서는 target.expression을 hint_level만큼만 드러내고, give에서 처음으로 전부 말한다. 사용자가 같은 뜻을 다른 표현으로 말한 other에서도 전부 말한다.
 - 별표(*)를 쓰지 않는다. 영어 문장에도, 강조에도 쓰지 않는다(별표 안은 통화에서 읽히지 않는다). 필요하면 따옴표를 쓴다.

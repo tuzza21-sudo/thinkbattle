@@ -6240,7 +6240,7 @@ test('an English lesson: the member\'s words are graded first, code moves the ex
     { id: 'i-2', user_id: 'user-1', expression: 'come up with', meaning: '생각해 내다', level: 'B2', source: 'mine', stage: 0, days: [], free_used: false, next_review_at: null, attempts: 0, created_at: '2026-11-24T00:00:00Z' },
   ];
   const day = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
-  const storyState = { kind: 'lesson', day, phase: 'drill', queue: ['i-2'], done: [], current: { id: 'i-1', hints: 0, tries: 0 }, kept: 0, turns: 1, order: 2 };
+  const storyState = { kind: 'lesson', day, phase: 'drill', queue: ['i-2'], done: [], current: { id: 'i-1', hints: 0, tries: 0 }, kept: 0, turns: 1, order: lessonLib.loungeLessonPlanOrder };
   const writes = [], graders = [], writers = [];
   let analyzerCalls = 0;
   await withServiceKey(() => run(async (url, init = {}) => {
@@ -6311,6 +6311,70 @@ test('an English lesson: the member\'s words are graded first, code moves the ex
   assert.equal(attempt.verdict, 'unprompted'); assert.match(attempt.better, /a bit more time/); assert.match(attempt.polished, /take your point/);
   assert.match(attempt.casual, /kinda need/, "and keeps the friend's version");
   assert.deepEqual(writes.find(entry => entry[0] === 'keep')[1], { user_id: 'user-1', expression: 'a bit more time', meaning: '조금 더 시간', level: 'B2', source: 'upgrade' });
+});
+
+test('Yujin starts a scheduled call with today’s first exercise without grading the previous chat', async () => {
+  const day = lessonLib.loungeLessonDay(new Date());
+  const situation = '팀에서 해결책을 찾고 있고, 방금 아이디어 하나가 떠올랐어요.';
+  const line = `${situation} 영어로 말해 보세요.`;
+  let plan, savedState;
+  let canSave = false;
+  const modelCalls = [];
+  await withServiceKey(() => run(async (url, init = {}) => {
+    if (url.includes('/auth/')) return result({ id: 'user-1' });
+    if (url.includes('claim_voice_lounge_host')) return result('ticket');
+    if (url.includes('lounge_call_rings?')) return result([{ id: 'answered-ring' }]);
+    if (url.includes('lounge_call_status')) return result({ seconds: 0, tester: true });
+    if (url.includes('lounge_english_items?user_id=')) return result([
+      { id: 'first', expression: 'come up with', meaning: '생각해 내다', situation, level: 'B2', source: 'mine', stage: 0, days: [] },
+    ]);
+    if (url.includes('lounge_english_profiles?')) return result([{ level: 'B1' }]);
+    if (url.includes('voice_lounge_rooms?') && init.method === 'PATCH') {
+      if (!canSave) return result(null, 503);
+      savedState = JSON.parse(init.body).story_state;
+      return result(null);
+    }
+    if (url.includes('voice_lounge_rooms?')) return result([{
+      host_id: 'user-1', host_persona: 'teachertutor', ai_model: 'gpt', capacity: 1, companion_chat: true, voice_on: true, topic: '영어 수업', memory: '', ai_turns: 4,
+      story_state: { kind: 'lesson', day, phase: 'warmup', queue: ['first'], done: [], kept: 0, turns: 0, order: lessonLib.loungeLessonPlanOrder },
+    }]);
+    if (url.includes('voice_lounge_messages?')) return result([{ id: 4, kind: 'human', nickname: '나', text: '어제 채팅에 남긴 말이에요.' }]);
+    if (url.includes('voice_lounge_members?')) return result([{ user_id: 'user-1', nickname: '나', last_seen: '' }]);
+    if (url.endsWith('/audio/speech')) return new Response(new Uint8Array([1, 2]));
+    if (url.endsWith('/embeddings')) return result({ data: [] });
+    if (url.endsWith('/responses') && isAfterReply(init)) return modelAnswer({ memory: '' });
+    if (url.endsWith('/responses')) {
+      const body = JSON.parse(init.body);
+      modelCalls.push(body.text.format.name);
+      plan = JSON.parse(body.input);
+      return modelAnswer({ text: line });
+    }
+    if (url.includes('finish_voice_lounge_reply') || url.includes('prepare_voice_lounge_turn')) return result(true);
+    if (url.startsWith('https://db.test/')) return result([]);
+    throw new Error(`Unexpected request: ${url}`);
+  }, async () => {
+    const open = () => handler(request({ action: 'host', roomId, reason: 'opening', callStart: true, stream: true }));
+    const unready = await open();
+    assert.equal(unready.status, 502);
+    assert.equal((await unready.json()).code, 'lounge_lesson_not_ready');
+    assert.equal(modelCalls.length, 0);
+    canSave = true;
+    const response = await open();
+    assert.equal(response.status, 200);
+    const events = (await response.text()).trim().split('\n').map(line => JSON.parse(line));
+    assert.equal(events.find(event => event.type === 'host')?.text, line);
+    assert.ok(events.some(event => event.type === 'audio'));
+    assert.ok(events.some(event => event.type === 'saved'));
+  }));
+  assert.deepEqual(modelCalls, ['lounge_host']);
+  assert.deepEqual(plan.phone_call, { just_connected: true, you_called: true });
+  assert.equal(plan.reply_to, undefined);
+  assert.equal(plan.lesson.scheduled_opening, true);
+  assert.equal(plan.lesson.step, 'ask');
+  assert.equal(plan.lesson.target.situation, situation);
+  assert.equal(plan.lesson.target.expression, undefined);
+  assert.equal(savedState.current.id, 'first');
+  assert.equal(savedState.turns, 0);
 });
 
 test("a lesson's hint and skip buttons are not graded by a model, and Haiku on OpenRouter caches its system prompt (2026-11-27)", () => {
